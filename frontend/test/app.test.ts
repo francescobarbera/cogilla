@@ -1,0 +1,283 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Api, Generated, Review } from "../src/api.js";
+import { ApiError } from "../src/api.js";
+import type { Auth } from "../src/auth.js";
+import { createApp } from "../src/app.js";
+import it_ from "../../design/i18n/it.json";
+
+const quota = (left: number, max = 5) => ({ left, max, resetAt: "2026-11-11T23:00:00.000Z" });
+const SENTENCES = ["Galileo puntò un cannocchiale.", "Ingrandiva mille volte.", "Il libro era in italiano.", "Chiamò le lune Medicee."];
+
+function setup(opts: { logged?: boolean; consented?: boolean; left?: number; flash?: "loggedOut" | "deleted" | null } = {}) {
+  document.body.innerHTML = `<div id="app"></div><div id="live"></div>`;
+  const auth: Auth = {
+    session: () => opts.logged === false ? null : { idToken: "tok", sub: "s", name: "Francesco Barbera", givenName: "Francesco", email: "f@example.com", exp: 9e9 },
+    login: vi.fn(async () => {}), completeLogin: vi.fn(async () => false), logout: vi.fn(), takeFlash: () => opts.flash ?? null
+  };
+  const api = {
+    me: vi.fn(async () => ({ consented: opts.consented ?? true, quota: quota(opts.left ?? 5) })),
+    consent: vi.fn(async () => {}),
+    generate: vi.fn(async (): Promise<Generated> => ({ status: "ok", sentences: SENTENCES, token: "t1", quota: quota((opts.left ?? 5) - 1) })),
+    contest: vi.fn(async (_t: string, objections: { sentence: number; text: string }[]) => ({
+      token: "t2",
+      replies: objections.map(o => ({ sentence: o.sentence, concede: o.text.includes("latino"), reply: o.text.includes("latino") ? "Hai ragione." : "Sono sicura, perché sì.", attempt: 1, closed: o.text.includes("latino") }))
+    })),
+    insist: vi.fn(async (_t: string, sentence: number) => ({ token: "t3", reply: { sentence, concede: false, reply: "Resto della mia idea.", attempt: 2, closed: true } })),
+    review: vi.fn(async (): Promise<Review> => REVIEW),
+    deleteAccount: vi.fn(async () => {})
+  } satisfies Api;
+  const app = createApp({ root: document.getElementById("app")!, live: document.getElementById("live")!, api, auth, reduceMotion: true,
+    config: { apiUrl: "", cognitoDomain: "", clientId: "", redirectUri: "", privacyModel: "vendor/model-x", contactEmail: "privacy@example.com" } });
+  return { app, api, auth };
+}
+
+const REVIEW: Review = {
+  question: "Come ha fatto Galileo?", found: 1.5, total: 3, falseAlarms: 1, halves: 1, tip: "Diffida delle cifre.",
+  items: [
+    { kind: "falseAlarm", sentence: 0, text: SENTENCES[0]! },
+    { kind: "catch", sentence: 1, text: SENTENCES[1]!, conceded: false, reasonRight: false, half: true, truth: "Circa 20 volte.", trick: "cifra" },
+    { kind: "catch", sentence: 2, text: SENTENCES[2]!, conceded: true, reasonRight: true, half: false, truth: "In latino.", trick: "inventato" },
+    { kind: "missed", sentence: 3, text: SENTENCES[3]!, truth: "Fonte vera.", trick: "fonte" }
+  ]
+};
+
+const $ = (s: string) => document.querySelector<HTMLElement>(s);
+const $$ = (s: string) => [...document.querySelectorAll<HTMLElement>(s)];
+const flush = () => new Promise(r => setTimeout(r, 0));
+const text = () => document.getElementById("app")!.textContent!.replace(/\s+/g, " ");
+function type(sel: string, value: string) {
+  const el = $(sel) as HTMLTextAreaElement; el.value = value; el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function submit(form: string) { $(`[data-form=${form}]`)!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }
+
+async function toAnswer(ctx = setup()) {
+  await ctx.app.start();
+  type("#q", "Come ha fatto Galileo?");
+  submit("ask"); await flush();
+  return ctx;
+}
+
+beforeEach(() => { history.replaceState(null, "", "/"); });
+
+describe("landing and account", () => {
+  it("logged out: name, tagline and a single Google action, no email/password", async () => {
+    const { app, auth } = setup({ logged: false });
+    await app.start();
+    expect($("h1")!.textContent).toBe("Deficienza Artificiale");
+    expect(text()).toContain("L’AI che sbaglia apposta. Tu la smascheri.");
+    expect($$("button").map(b => b.textContent!.trim())).toEqual(["Continua con Google"]);
+    expect($$("input")).toHaveLength(0);
+    $("[data-act=google]")!.click();
+    expect(auth.login).toHaveBeenCalled();
+  });
+  it("shows the logged-out and deleted toasts", async () => {
+    let c = setup({ logged: false, flash: "loggedOut" }); await c.app.start();
+    expect($(".toast")!.textContent).toContain("Sei uscito. A presto.");
+    c = setup({ logged: false, flash: "deleted" }); await c.app.start();
+    expect($(".toast")!.textContent).toContain("Account eliminato.");
+  });
+  it("first sign-in requires the single consent checkbox; links go to #termini; no date of birth", async () => {
+    const { app, api } = setup({ consented: false });
+    await app.start();
+    expect(text()).toContain("Ciao Francesco!");
+    expect($$("input")).toHaveLength(1);
+    expect($$("input[type=date]")).toHaveLength(0);
+    expect($$(".check a").map(a => a.getAttribute("href"))).toEqual(["#termini", "#privacy"]);
+    submit("consent"); await flush();
+    expect($("#consent-err")!.textContent).toContain("Spunta la casella per continuare.");
+    expect($("#consent")!.getAttribute("aria-invalid")).toBe("true");
+    expect(api.consent).not.toHaveBeenCalled();
+    ($("#consent") as HTMLInputElement).checked = true;
+    submit("consent"); await flush();
+    expect(api.consent).toHaveBeenCalled();
+    expect($("#q")).not.toBeNull();
+  });
+  it("logout and delete account go through auth with the right landing state", async () => {
+    const { app, api, auth } = setup();
+    await app.start();
+    $("[data-act=menu]")!.click();
+    $("[data-act=logout]")!.click();
+    expect(auth.logout).toHaveBeenCalledWith("loggedOut");
+    $("[data-act=ask-delete]")!.click();
+    expect($("#del-h")!.textContent).toBe("Eliminare l’account?");
+    $("[data-act=confirm-delete]")!.click(); await flush();
+    expect(api.deleteAccount).toHaveBeenCalled();
+    expect(auth.logout).toHaveBeenCalledWith("deleted");
+  });
+});
+
+describe("ask", () => {
+  it("empty textarea with placeholder hint only; counter uses domande", async () => {
+    const { app } = setup({ left: 4 });
+    await app.start();
+    const q = $("#q") as HTMLTextAreaElement;
+    expect(q.value).toBe("");
+    expect(q.placeholder).toMatch(/^Es\. /);
+    expect($$(".chip, select, input[type=radio]")).toHaveLength(0);
+    expect($(".counter")!.textContent).toContain("4 domande su 5 rimaste oggi");
+    expect(document.body.innerHTML.toLowerCase()).not.toContain("credit");
+    submit("ask"); await flush();
+    expect($("#q-err")!.textContent).toContain("Scrivi una domanda prima di inviare.");
+  });
+  it("rephrase and refused are separate states and show that nothing was charged", async () => {
+    const { app, api } = setup({ left: 3 });
+    await app.start();
+    api.generate.mockResolvedValueOnce({ status: "rephrase", quota: quota(3) } as never);
+    type("#q", "Meglio mare o montagna?"); submit("ask"); await flush();
+    expect(text()).toContain("Prova a riformularla");
+    expect(text()).toContain("Nessuna domanda scalata: ne hai ancora 3 su 5 oggi.");
+    api.generate.mockResolvedValueOnce({ status: "refused", quota: quota(3) } as never);
+    submit("ask"); await flush();
+    expect(text()).toContain("Di questo non parlo");
+    expect(text()).not.toContain("Prova a riformularla");
+    expect(text()).toContain("Nessuna domanda scalata");
+  });
+  it("at 0 domande the textarea is disabled and the reset time is shown", async () => {
+    const { app } = setup({ left: 0 });
+    await app.start();
+    expect(($("#q") as HTMLTextAreaElement).disabled).toBe(true);
+    expect(($("#q") as HTMLTextAreaElement).placeholder).toBe("Torna dopo mezzanotte");
+    expect(text()).toContain("Ne hai di nuovo 5 a mezzanotte (00:00, ora italiana).");
+  });
+  it("a 429 from the server switches to the 0-domande state; a 502 shows retry", async () => {
+    const { app, api } = setup({ left: 2 });
+    await app.start();
+    api.generate.mockRejectedValueOnce(new ApiError(502, "generation_failed", { quota: quota(2) }));
+    type("#q", "x"); submit("ask"); await flush();
+    expect(text()).toContain("La domanda non ti è stata scalata.");
+    api.generate.mockRejectedValueOnce(new ApiError(429, "quota_exhausted", { quota: quota(0) }));
+    submit("ask"); await flush();
+    expect(($("#q") as HTMLTextAreaElement).disabled).toBe(true);
+  });
+});
+
+describe("answer, contest and lock", () => {
+  it("renders sentences as toggle buttons with the 'errori voluti' badge and no error count", async () => {
+    await toAnswer();
+    expect(text()).toContain("Contiene errori voluti");
+    expect($$(".s-btn")).toHaveLength(4);
+    const b = $("[data-s='1']")!; b.click();
+    expect($("[data-s='1']")!.getAttribute("aria-pressed")).toBe("true");
+    expect(text()).toContain("Dubbio");
+    $("[data-s='1']")!.click();
+    expect($("[data-s='1']")!.getAttribute("aria-pressed")).toBe("false");
+  });
+  it("Contesta without marks shows a message; empty reason blocks sending", async () => {
+    const { api } = await toAnswer();
+    $("[data-act=contest]")!.click();
+    expect(text()).toContain("Segna almeno una frase per contestare.");
+    $("[data-s='1']")!.click();
+    $("[data-act=contest]")!.click(); await flush();
+    expect($("#e-1")).not.toBeNull();
+    expect(api.contest).not.toHaveBeenCalled();
+  });
+  it("after the first Contesta the answer locks: no sentence buttons, lock hint, only defence/review actions", async () => {
+    const { api } = await toAnswer();
+    $("[data-s='1']")!.click(); type("#t-1", "Troppo");
+    $("[data-s='2']")!.click(); type("#t-2", "Era in latino");
+    $("[data-act=contest]")!.click(); await flush();
+    expect(api.contest).toHaveBeenCalledWith("t1", [{ sentence: 1, text: "Troppo" }, { sentence: 2, text: "Era in latino" }]);
+    expect($$(".s-btn")).toHaveLength(0);
+    expect($$(".s-static")).toHaveLength(4);
+    expect(text()).toContain("Risposta bloccata: ora puoi solo rispondere alla D.A.");
+    expect($("[data-act=contest]")).toBeNull();
+    expect(text()).toContain("Ha ceduto");
+    expect(text()).toContain("Si difende");
+    expect(text()).toContain("Ti resta 1 tentativo");
+  });
+  it("insist once, then the sentence is closed", async () => {
+    const { api } = await toAnswer();
+    $("[data-s='1']")!.click(); type("#t-1", "Troppo");
+    $("[data-act=contest]")!.click(); await flush();
+    $("[data-act=insist][data-id='1']")!.click();
+    $("[data-act=send-insist]")!.click(); await flush();
+    expect($("#ie-1")).not.toBeNull();
+    type("#i-1", "Galileo scrive 20 volte");
+    $("[data-act=send-insist]")!.click(); await flush();
+    expect(api.insist).toHaveBeenCalledWith("t2", 1, "Galileo scrive 20 volte");
+    expect(text()).toContain("Chiusa: tentativi finiti");
+    expect($("[data-act=insist]")).toBeNull();
+    expect(text()).toContain("Hai finito. Vediamo com’è andata.");
+  });
+  it("give up closes the sentence without a call", async () => {
+    const { api } = await toAnswer();
+    $("[data-s='1']")!.click(); type("#t-1", "Troppo");
+    $("[data-act=contest]")!.click(); await flush();
+    $("[data-act=giveup][data-id='1']")!.click();
+    expect(text()).toContain("Chiusa: hai lasciato stare");
+    expect(api.insist).not.toHaveBeenCalled();
+  });
+  it("unsent reasons are never sent: going to review sends only the token", async () => {
+    const { api } = await toAnswer();
+    $("[data-s='1']")!.click(); type("#t-1", "Motivo mai inviato");
+    $("[data-act=review]")!.click(); await flush();
+    expect(api.contest).not.toHaveBeenCalled();
+    expect(api.review).toHaveBeenCalledWith("t1");
+  });
+  it("a failed contest unlocks again and offers a retry", async () => {
+    const { api } = await toAnswer();
+    api.contest.mockRejectedValueOnce(new ApiError(502, "defence_failed"));
+    $("[data-s='1']")!.click(); type("#t-1", "Troppo");
+    $("[data-act=contest]")!.click(); await flush();
+    expect($$(".s-btn")).toHaveLength(4);
+    expect(text()).toContain("Qualcosa è andato storto");
+    $("[data-act=retry-action]")!.click(); await flush();
+    expect(api.contest).toHaveBeenCalledTimes(2);
+    expect($$(".s-btn")).toHaveLength(0);
+  });
+});
+
+describe("review", () => {
+  it("shows decimal score, half point badge and note, missed errors, tricks, tip and Nuova domanda", async () => {
+    await toAnswer();
+    $("[data-act=review]")!.click(); await flush();
+    expect($(".score .good .big")!.textContent).toBe("1,5/3");
+    expect(text()).toContain("½ Vale mezzo");
+    expect(text()).toContain("Frase giusta, motivo sbagliato");
+    expect(text()).toContain("½ Le frasi giuste con il motivo sbagliato valgono mezzo.");
+    expect(text()).toContain("Errore sfuggito");
+    expect(text()).toContain("Fonte vera.");
+    expect(text()).toContain("Trucco: Fonte falsa");
+    expect(text()).toContain("Trucco: Data o cifra");
+    expect(text()).toContain("1 falso allarme");
+    expect($("#rem-h")!.textContent).toContain("Da ricordare");
+    expect($$(".r-item")).toHaveLength(4);
+    $("[data-act=new]")!.click();
+    expect(($("#q") as HTMLTextAreaElement).value).toBe("");
+  });
+  it("review-uncontested: 0/n, all missed, no false alarms", async () => {
+    const { api } = await toAnswer();
+    api.review.mockResolvedValueOnce({ ...REVIEW, found: 0, falseAlarms: 0, halves: 0,
+      items: REVIEW.items.filter(i => i.kind !== "falseAlarm").map(i => ({ kind: "missed", sentence: i.sentence, text: i.text, truth: "x", trick: "cifra" })) as Review["items"] });
+    $("[data-act=review]")!.click(); await flush();
+    expect($(".score .good .big")!.textContent).toBe("0/3");
+    expect(text()).toContain("Nessun falso allarme");
+    expect($$(".r-item.miss")).toHaveLength(3);
+    expect(text()).not.toContain("Vale mezzo");
+  });
+});
+
+describe("privacy and i18n", () => {
+  it("privacy page names OpenRouter, fills {model} and {email}, and has #termini", async () => {
+    const { app } = setup({ logged: false });
+    await app.start();
+    $("[data-anchor=termini]")!.click();
+    expect(text()).toContain("OpenRouter");
+    expect($("code")!.textContent).toBe("vendor/model-x");
+    expect($("a[href='mailto:privacy@example.com']")).not.toBeNull();
+    expect($("#termini")!.textContent).toBe("Termini");
+    expect(document.activeElement?.id).toBe("termini");
+    expect(text()).toContain("Il tuo account Google (nome, email, identificativo) e quante domande hai usato oggi.");
+  });
+  it("every catalogue key used by the screens exists in it.json", () => {
+    const src = readFileSync(join(process.cwd(), "src/app.ts"), "utf8");
+    const keys = [...src.matchAll(/T\("([a-zA-Z.]+[a-zA-Z0-9])"/g)].map(m => m[1]!);
+    const prefixes = [...src.matchAll(/T\("([a-z.]+\.)"\s*\+/g)].map(m => m[1]!);
+    expect(keys.length).toBeGreaterThan(50);
+    for (const k of keys) expect(it_, k).toHaveProperty([k]);
+    for (const p of prefixes) expect(Object.keys(it_).some(k => k.startsWith(p)), p).toBe(true);
+    expect(JSON.stringify(it_).toLowerCase()).not.toContain("credit");
+  });
+});
