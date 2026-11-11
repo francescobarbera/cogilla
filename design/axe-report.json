@@ -1,0 +1,484 @@
+{
+ "landing-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "landing-deleted-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 1,
+    "t": [
+     ".toast"
+    ]
+   }
+  ]
+ },
+ "consent-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "consent-error-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-empty-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-loading-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-rephrase-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-refused-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-error-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-none-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "answer-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 9,
+    "t": [
+     ".done > .n[aria-hidden=\"true\"]",
+     "button[data-s=\"1\"]",
+     "button[data-s=\"2\"]",
+     "button[data-s=\"3\"]"
+    ]
+   }
+  ]
+ },
+ "answer-marked-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 9,
+    "t": [
+     ".done > .n[aria-hidden=\"true\"]",
+     "button[data-s=\"1\"]",
+     "button[data-s=\"2\"]",
+     "button[data-s=\"3\"]"
+    ]
+   }
+  ]
+ },
+ "answer-validation-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 9,
+    "t": [
+     ".done > .n",
+     "button[data-s=\"1\"]",
+     "button[data-s=\"2\"]",
+     "button[data-s=\"3\"]"
+    ]
+   }
+  ]
+ },
+ "answer-none-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 10,
+    "t": [
+     ".done > .n",
+     "button[data-s=\"1\"]",
+     "button[data-s=\"2\"]",
+     "button[data-s=\"3\"]"
+    ]
+   }
+  ]
+ },
+ "defence-loading-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 1,
+    "t": [
+     ".done > .n[aria-hidden=\"true\"]"
+    ]
+   }
+  ]
+ },
+ "defence-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 1,
+    "t": [
+     ".done > .n[aria-hidden=\"true\"]"
+    ]
+   }
+  ]
+ },
+ "defence-insist-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 1,
+    "t": [
+     ".done > .n[aria-hidden=\"true\"]"
+    ]
+   }
+  ]
+ },
+ "defence-closed-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 1,
+    "t": [
+     ".done > .n"
+    ]
+   }
+  ]
+ },
+ "review-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 18,
+    "t": [
+     ".done:nth-child(1) > .n",
+     ".done:nth-child(2) > .n",
+     ".badge--def",
+     ".neutral:nth-child(2) > span"
+    ]
+   }
+  ]
+ },
+ "menu-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 6,
+    "t": [
+     "ol > li:nth-child(2)",
+     "li:nth-child(2) > .n",
+     "ol > li:nth-child(3)",
+     "li:nth-child(3) > .n"
+    ]
+   }
+  ]
+ },
+ "delete-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "privacy-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "privacy-terms-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "review-uncontested-390": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 11,
+    "t": [
+     ".done:nth-child(1) > .n",
+     ".done:nth-child(2) > .n",
+     ".r-item.miss:nth-child(1) > .badge.badge--miss",
+     ".r-item.miss:nth-child(1) > .truth > strong"
+    ]
+   }
+  ]
+ },
+ "landing-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "landing-deleted-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "consent-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "consent-error-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-empty-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-loading-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-rephrase-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-refused-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-error-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "ask-none-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "answer-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 9,
+    "t": [
+     ".done > .n[aria-hidden=\"true\"]",
+     "button[data-s=\"1\"]",
+     "button[data-s=\"2\"]",
+     "button[data-s=\"3\"]"
+    ]
+   }
+  ]
+ },
+ "answer-marked-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 9,
+    "t": [
+     ".done > .n[aria-hidden=\"true\"]",
+     "button[data-s=\"1\"]",
+     "button[data-s=\"2\"]",
+     "button[data-s=\"3\"]"
+    ]
+   }
+  ]
+ },
+ "answer-validation-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 9,
+    "t": [
+     ".done > .n",
+     "button[data-s=\"1\"]",
+     "button[data-s=\"2\"]",
+     "button[data-s=\"3\"]"
+    ]
+   }
+  ]
+ },
+ "answer-none-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 10,
+    "t": [
+     ".done > .n",
+     "button[data-s=\"1\"]",
+     "button[data-s=\"2\"]",
+     "button[data-s=\"3\"]"
+    ]
+   }
+  ]
+ },
+ "defence-loading-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 1,
+    "t": [
+     ".done > .n[aria-hidden=\"true\"]"
+    ]
+   }
+  ]
+ },
+ "defence-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 1,
+    "t": [
+     ".done > .n[aria-hidden=\"true\"]"
+    ]
+   }
+  ]
+ },
+ "defence-insist-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 1,
+    "t": [
+     ".done > .n[aria-hidden=\"true\"]"
+    ]
+   }
+  ]
+ },
+ "defence-closed-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 1,
+    "t": [
+     ".done > .n"
+    ]
+   }
+  ]
+ },
+ "review-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 15,
+    "t": [
+     ".done:nth-child(1) > .n",
+     ".done:nth-child(2) > .n",
+     ".badge--def",
+     ".neutral:nth-child(2) > span"
+    ]
+   }
+  ]
+ },
+ "menu-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 2,
+    "t": [
+     "ol > li:nth-child(3)",
+     "li:nth-child(3) > .n"
+    ]
+   }
+  ]
+ },
+ "delete-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 1,
+    "t": [
+     "#del-b"
+    ]
+   }
+  ]
+ },
+ "privacy-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "privacy-terms-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": []
+ },
+ "review-uncontested-1280": {
+  "overflow": 0,
+  "v": [],
+  "inc": [
+   {
+    "id": "color-contrast",
+    "n": 8,
+    "t": [
+     ".done:nth-child(1) > .n",
+     ".done:nth-child(2) > .n",
+     ".r-item.miss:nth-child(1) > .badge.badge--miss",
+     ".r-item.miss:nth-child(1) > .trick"
+    ]
+   }
+  ]
+ }
+}
