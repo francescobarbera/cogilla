@@ -1,0 +1,193 @@
+import { randomBytes } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { LlmError } from "../src/openrouter.js";
+import { KEY, makeService, USER } from "./helpers.js";
+import { seal, unseal } from "../src/token.js";
+import type { Exercise } from "../src/exercise.js";
+
+const QUESTION = "Come ha fatto Galileo a scoprire le lune di Giove? SEGRETO-DOMANDA";
+
+async function ready(over = {}) {
+  const ctx = makeService(over);
+  await ctx.service.consent(USER, { accepted: true });
+  return ctx;
+}
+const day = "2026-11-11";
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("consent", () => {
+  it("requires the checkbox and blocks generation until given", async () => {
+    const { service } = makeService();
+    await expect(service.consent(USER, {})).rejects.toMatchObject({ status: 400 });
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 403, code: "consent_required" });
+    expect((await service.me(USER)).consented).toBe(false);
+    await service.consent(USER, { accepted: true });
+    expect(await service.me(USER)).toEqual({ consented: true, quota: { left: 5, max: 5, resetAt: "2026-11-11T23:00:00.000Z" } });
+  });
+});
+
+describe("generate and the daily cap", () => {
+  it("a successful answer costs exactly 1 domanda and hides the errors", async () => {
+    const { service, store } = await ready();
+    const out = await service.generate(USER, { question: QUESTION });
+    expect(out.status).toBe("ok");
+    expect(out.quota).toEqual({ left: 4, max: 5, resetAt: "2026-11-11T23:00:00.000Z" });
+    expect(await store.used(USER.sub, day)).toBe(1);
+    const visible = JSON.stringify({ ...out, token: undefined });
+    expect(visible).not.toContain("truth");
+    expect(visible).not.toContain("Ingrandiva circa 20 volte");
+    expect(Object.keys(out).sort()).toEqual(["quota", "sentences", "status", "token"]);
+  });
+  it("non-factual and refused questions cost nothing", async () => {
+    const { service, store, llm } = await ready();
+    llm.generate = { status: "rephrase" };
+    expect(await service.generate(USER, { question: "Meglio mare o montagna?" })).toMatchObject({ status: "rephrase", quota: { left: 5 } });
+    llm.generate = { status: "refused" };
+    expect(await service.generate(USER, { question: "…" })).toMatchObject({ status: "refused", quota: { left: 5 } });
+    expect(await store.used(USER.sub, day)).toBe(0);
+  });
+  it("a failed or invalid generation refunds the domanda", async () => {
+    const { service, store, llm } = await ready();
+    llm.fail = new LlmError("http_500");
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502, code: "generation_failed", body: { quota: { left: 5 } } });
+    llm.fail = null;
+    llm.generate = { status: "ok", sentences: ["a", "b"], errors: [], tip: "t" };
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502 });
+    expect(await store.used(USER.sub, day)).toBe(0);
+  });
+  it("stops at the server-side cap (configurable) regardless of the client", async () => {
+    const { service, llm } = await ready({ dailyLimit: 3 });
+    for (let i = 0; i < 3; i++) await service.generate(USER, { question: QUESTION });
+    const calls = llm.calls.length;
+    await expect(service.generate(USER, { question: QUESTION, left: 99 })).rejects.toMatchObject({ status: 429, code: "quota_exhausted", body: { quota: { left: 0, max: 3 } } });
+    expect(llm.calls.length).toBe(calls); // no model call once the cap is reached
+  });
+  it("concurrent requests never exceed the cap", async () => {
+    const { service } = await ready({ dailyLimit: 3 });
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () => service.generate(USER, { question: QUESTION })));
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(3);
+  });
+  it("resets at midnight Europe/Rome", async () => {
+    let now = new Date("2026-11-11T22:59:00Z");
+    const { service } = await ready({ dailyLimit: 3, now: () => now });
+    for (let i = 0; i < 3; i++) await service.generate(USER, { question: QUESTION });
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 429 });
+    now = new Date("2026-11-11T23:00:00Z");
+    expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ quota: { left: 2, resetAt: "2026-11-12T23:00:00.000Z" } });
+  });
+  it("validates the question", async () => {
+    const { service } = await ready();
+    await expect(service.generate(USER, { question: "   " })).rejects.toMatchObject({ status: 400 });
+    await expect(service.generate(USER, { question: "x".repeat(301) })).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("contest, insist and lock", () => {
+  async function exercise() {
+    const ctx = await ready();
+    const g = await ctx.service.generate(USER, { question: QUESTION });
+    if (g.status !== "ok") throw new Error("setup");
+    return { ...ctx, token: g.token };
+  }
+  it("first Contesta replies once per objection, is free, and locks the answer", async () => {
+    const { service, store, token } = await exercise();
+    const out = await service.contest(USER, { token, objections: [
+      { sentence: 3, text: "Il libro è in latino" }, { sentence: 2, text: "Mi sembra troppo" }, { sentence: 0, text: "Non era suo" }] });
+    expect(out.replies).toEqual([
+      { sentence: 3, concede: true, reply: "Hai ragione.", attempt: 1, closed: true },
+      { sentence: 2, concede: false, reply: "Sono sicura.", attempt: 1, closed: false },
+      { sentence: 0, concede: false, reply: "Sono sicura.", attempt: 1, closed: false }
+    ]);
+    expect(await store.used(USER.sub, day)).toBe(1);
+    await expect(service.contest(USER, { token: out.token, objections: [{ sentence: 4, text: "x" }] })).rejects.toMatchObject({ status: 409, code: "already_contested" });
+  });
+  it("a true sentence is never conceded, even with the magic word", async () => {
+    const { service, token } = await exercise();
+    const out = await service.contest(USER, { token, objections: [{ sentence: 0, text: "latino latino" }] });
+    expect(out.replies[0]).toMatchObject({ concede: false });
+  });
+  it("allows one insist per defended sentence, then closes it", async () => {
+    const { service, token } = await exercise();
+    const c = await service.contest(USER, { token, objections: [{ sentence: 3, text: "Boh" }, { sentence: 2, text: "latino?" }] });
+    const i = await service.insist(USER, { token: c.token, sentence: 3, text: "È in latino" });
+    expect(i.reply).toMatchObject({ sentence: 3, concede: true, attempt: 2, closed: true });
+    await expect(service.insist(USER, { token: i.token, sentence: 3, text: "ancora" })).rejects.toMatchObject({ status: 409 });
+    await expect(service.insist(USER, { token: i.token, sentence: 2, text: "x" })).rejects.toMatchObject({ status: 409 }); // conceded already
+    await expect(service.insist(USER, { token: i.token, sentence: 4, text: "x" })).rejects.toMatchObject({ status: 400, code: "not_contested" });
+  });
+  it("rejects invalid, foreign and tampered tokens", async () => {
+    const { service, token } = await exercise();
+    await expect(service.contest(USER, { objections: [{ sentence: 0, text: "x" }] })).rejects.toMatchObject({ status: 400, code: "invalid_token" });
+    await expect(service.contest({ sub: "other", username: "o" }, { token, objections: [{ sentence: 0, text: "x" }] })).rejects.toMatchObject({ code: "invalid_token" });
+    await expect(service.review(USER, { token: token.slice(0, -2) + "AA" })).rejects.toMatchObject({ code: "invalid_token" });
+  });
+  it("a client cannot forge a conceded verdict: state lives only in the sealed token", async () => {
+    const { service, token } = await exercise();
+    const ex = unseal<Exercise>(KEY, "exercise", USER.sub, token, Date.parse("2026-11-11T10:00:00Z"));
+    expect(ex.contested).toEqual({});
+    const forged = seal(randomBytes(32), "exercise", USER.sub, { ...ex, contested: { 2: { attempts: 1, conceded: true } } }, 60);
+    await expect(service.review(USER, { token: forged })).rejects.toMatchObject({ code: "invalid_token" });
+  });
+  it("rejects bad objections", async () => {
+    const { service, token } = await exercise();
+    for (const objections of [[], [{ sentence: 99, text: "x" }], [{ sentence: 0, text: " " }], [{ sentence: 0, text: "a" }, { sentence: 0, text: "b" }], [{ sentence: 0, text: "x".repeat(281) }]])
+      await expect(service.contest(USER, { token, objections })).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("review", () => {
+  it("is free, scores half points, ignores unsent reasons and adds one tip", async () => {
+    const { service, store, llm } = await ready();
+    const g = await service.generate(USER, { question: QUESTION });
+    if (g.status !== "ok") throw new Error("setup");
+    const c = await service.contest(USER, { token: g.token, objections: [{ sentence: 3, text: "è in latino" }, { sentence: 2, text: "boh" }, { sentence: 0, text: "boh" }] });
+    const r = await service.review(USER, { token: c.token });
+    expect(r).toMatchObject({ found: 1.5, total: 2, falseAlarms: 1, halves: 1, tip: "Controlla sempre le cifre.", question: QUESTION });
+    expect(r.items.map(i => i.kind)).toEqual(["falseAlarm", "catch", "catch"]);
+    expect(await store.used(USER.sub, day)).toBe(1);
+    llm.fail = new LlmError("network");
+    expect((await service.review(USER, { token: c.token })).tip).toBe("Diffida delle cifre che ti stupiscono.");
+  });
+  it("review without contesting: 0 found, all errors missed", async () => {
+    const { service } = await ready();
+    const g = await service.generate(USER, { question: QUESTION });
+    if (g.status !== "ok") throw new Error("setup");
+    const r = await service.review(USER, { token: g.token });
+    expect(r).toMatchObject({ found: 0, total: 2, falseAlarms: 0 });
+    expect(r.items.every(i => i.kind === "missed")).toBe(true);
+  });
+});
+
+describe("delete account", () => {
+  it("removes all DynamoDB data and the Cognito user", async () => {
+    const { service, store, deleted } = await ready();
+    await service.generate(USER, { question: QUESTION });
+    await service.deleteAccount(USER);
+    expect(store.counts.size).toBe(0);
+    expect(store.consent.size).toBe(0);
+    expect(deleted).toEqual([USER.username]);
+  });
+  it("reports failure if Cognito deletion fails", async () => {
+    const { service } = await ready({ deleteIdentity: async () => { throw new Error("x"); } });
+    await expect(service.deleteAccount(USER)).rejects.toMatchObject({ status: 500 });
+  });
+});
+
+describe("logging", () => {
+  it("never logs question text, objections or model output", async () => {
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map(m => vi.spyOn(console, m).mockImplementation(() => {}));
+    const { service, llm } = await ready();
+    llm.fail = new LlmError("http_500");
+    await service.generate(USER, { question: QUESTION }).catch(() => {});
+    llm.fail = null;
+    const g = await service.generate(USER, { question: QUESTION });
+    if (g.status !== "ok") throw new Error("setup");
+    await service.contest(USER, { token: g.token.slice(0, -3) + "abc", objections: [{ sentence: 1, text: "OBIEZIONE-SEGRETA" }] }).catch(() => {});
+    const logged = spies.flatMap(s => s.mock.calls.flat()).map(String).join("\n");
+    expect(logged).not.toContain("SEGRETO-DOMANDA");
+    expect(logged).not.toContain("OBIEZIONE-SEGRETA");
+    expect(logged).not.toContain(g.token.slice(5, 30));
+    expect(logged).toContain("llm_failed");
+  });
+});

@@ -1,0 +1,59 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { mockClient } from "aws-sdk-client-mock";
+import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
+import { BatchWriteCommand, DynamoDBDocumentClient, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoUserStore, MemoryUserStore } from "../src/store.js";
+
+const ddb = mockClient(DynamoDBDocumentClient);
+beforeEach(() => ddb.reset());
+const ccf = () => new ConditionalCheckFailedException({ message: "x", $metadata: {} });
+
+describe("DynamoUserStore daily counter", () => {
+  it("increments with an atomic conditional update keyed by user and Rome day", async () => {
+    ddb.on(UpdateCommand).resolves({ Attributes: { used: 3 } });
+    const s = new DynamoUserStore("t");
+    expect(await s.reserve("u1", "2026-11-11", 5)).toBe(3);
+    const input = ddb.commandCalls(UpdateCommand)[0]!.args[0].input;
+    expect(input.Key).toEqual({ pk: "USER#u1", sk: "DAY#2026-11-11" });
+    expect(input.UpdateExpression).toContain("ADD #used :one");
+    expect(input.ConditionExpression).toBe("attribute_not_exists(#used) OR #used < :max");
+    expect(input.ExpressionAttributeValues?.[":max"]).toBe(5);
+  });
+  it("returns null when the cap is reached", async () => {
+    ddb.on(UpdateCommand).rejects(ccf());
+    expect(await new DynamoUserStore("t").reserve("u1", "2026-11-11", 5)).toBeNull();
+  });
+  it("refunds with a conditional decrement that never goes below zero", async () => {
+    ddb.on(UpdateCommand).rejects(ccf());
+    await expect(new DynamoUserStore("t").refund("u1", "2026-11-11")).resolves.toBeUndefined();
+    const input = ddb.commandCalls(UpdateCommand)[0]!.args[0].input;
+    expect(input.UpdateExpression).toBe("ADD #used :minus");
+    expect(input.ConditionExpression).toBe("#used > :zero");
+  });
+  it("propagates unexpected errors", async () => {
+    ddb.on(UpdateCommand).rejects(new Error("boom"));
+    await expect(new DynamoUserStore("t").reserve("u1", "d", 5)).rejects.toThrow("boom");
+  });
+  it("deletes every item of the user, across pages", async () => {
+    ddb.on(QueryCommand)
+      .resolvesOnce({ Items: [{ pk: "USER#u1", sk: "PROFILE" }], LastEvaluatedKey: { pk: "USER#u1", sk: "PROFILE" } })
+      .resolvesOnce({ Items: [{ pk: "USER#u1", sk: "DAY#2026-11-11" }] });
+    ddb.on(BatchWriteCommand).resolves({});
+    await new DynamoUserStore("t").deleteAll("u1");
+    const keys = ddb.commandCalls(BatchWriteCommand).flatMap(c => (c.args[0].input.RequestItems!.t as { DeleteRequest: { Key: unknown } }[]).map(r => r.DeleteRequest.Key));
+    expect(keys).toEqual([{ pk: "USER#u1", sk: "PROFILE" }, { pk: "USER#u1", sk: "DAY#2026-11-11" }]);
+  });
+});
+
+describe("MemoryUserStore (same semantics)", () => {
+  it("caps, refunds and separates days", async () => {
+    const s = new MemoryUserStore();
+    for (let i = 1; i <= 3; i++) expect(await s.reserve("u", "d1", 3)).toBe(i);
+    expect(await s.reserve("u", "d1", 3)).toBeNull();
+    await s.refund("u", "d1");
+    expect(await s.reserve("u", "d1", 3)).toBe(3);
+    expect(await s.reserve("u", "d2", 3)).toBe(1);
+    await s.refund("u", "d3");
+    expect(await s.used("u", "d3")).toBe(0);
+  });
+});
