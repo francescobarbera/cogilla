@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { App } from "aws-cdk-lib";
+import { Match, Template } from "aws-cdk-lib/assertions";
+import { DaStack } from "../lib/stack.js";
+
+const config = {
+  googleClientId: "dummy.apps.googleusercontent.com",
+  googleOAuthSecretName: "deficienza-artificiale/google-oauth",
+  openrouterSecretName: "deficienza-artificiale/openrouter",
+  openrouterModel: "vendor/model",
+  cognitoDomainPrefix: "da-test",
+  contactEmail: "privacy@example.com",
+  dailyLimit: 5,
+  extraOrigins: []
+};
+
+function synth(over = {}) {
+  const app = new App({ context: { "aws:cdk:bundling-stacks": [] } });
+  const stack = new DaStack(app, "T", { env: { region: "eu-west-1" }, config: { ...config, ...over } });
+  return { stack, t: Template.fromStack(stack) };
+}
+
+describe("DaStack", () => {
+  const { stack, t } = synth();
+  const json = JSON.stringify(t.toJSON());
+
+  it("deploys to eu-west-1", () => expect(stack.region).toBe("eu-west-1"));
+
+  it("uses Google as the only identity provider, code flow, no client secret", () => {
+    t.resourceCountIs("AWS::Cognito::UserPoolIdentityProvider", 1);
+    t.hasResourceProperties("AWS::Cognito::UserPoolIdentityProvider", { ProviderType: "Google" });
+    t.hasResourceProperties("AWS::Cognito::UserPoolClient", {
+      SupportedIdentityProviders: ["Google"],
+      AllowedOAuthFlows: ["code"],
+      GenerateSecret: false
+    });
+    t.hasResourceProperties("AWS::Cognito::UserPool", { AdminCreateUserConfig: { AllowAdminCreateUserOnly: true } });
+  });
+
+  it("protects every API route with the Cognito JWT authorizer", () => {
+    const routes = t.findResources("AWS::ApiGatewayV2::Route");
+    const keys = Object.values(routes).map(r => r.Properties.RouteKey).sort();
+    expect(keys).toEqual(["DELETE /account", "GET /me", "POST /consent", "POST /contest", "POST /exercise", "POST /insist", "POST /review"]);
+    for (const r of Object.values(routes)) expect(r.Properties.AuthorizationType).toBe("JWT");
+    t.hasResourceProperties("AWS::ApiGatewayV2::Authorizer", { AuthorizerType: "JWT" });
+  });
+
+  it("passes model id and limit as env, and secrets only as ARNs", () => {
+    t.hasResourceProperties("AWS::Lambda::Function", {
+      Environment: { Variables: Match.objectLike({ OPENROUTER_MODEL: "vendor/model", DAILY_LIMIT: "5", OPENROUTER_SECRET_ARN: Match.anyValue(), TOKEN_SECRET_ARN: Match.anyValue() }) }
+    });
+    expect(json).not.toMatch(/OPENROUTER_API_KEY|sk-or-/);
+    // Google client secret is a CloudFormation dynamic reference, not a literal
+    expect(json).toContain("{{resolve:secretsmanager:deficienza-artificiale/google-oauth:SecretString:clientSecret::}}");
+  });
+
+  it("gives the Lambda least-privilege DynamoDB, secret and Cognito access", () => {
+    const policies = Object.values(t.findResources("AWS::IAM::Policy"));
+    const statements = policies.flatMap(p => p.Properties.PolicyDocument.Statement as { Action: string | string[] }[]);
+    const actions = statements.flatMap(s => ([] as string[]).concat(s.Action));
+    expect(actions).toEqual(expect.arrayContaining(["dynamodb:UpdateItem", "dynamodb:Query", "dynamodb:BatchWriteItem", "cognito-idp:AdminDeleteUser", "secretsmanager:GetSecretValue"]));
+    expect(actions.some(a => a.endsWith(":*") || a === "*")).toBe(false);
+    expect(actions).not.toContain("dynamodb:Scan");
+  });
+
+  it("stores only a counter/profile table with TTL; no exercise storage", () => {
+    t.resourceCountIs("AWS::DynamoDB::Table", 1);
+    t.hasResourceProperties("AWS::DynamoDB::Table", { TimeToLiveSpecification: { AttributeName: "ttl", Enabled: true }, BillingMode: "PAY_PER_REQUEST" });
+  });
+
+  it("generates the token key in Secrets Manager and throttles the API", () => {
+    t.hasResourceProperties("AWS::SecretsManager::Secret", { GenerateSecretString: Match.objectLike({ PasswordLength: 64 }) });
+    t.hasResourceProperties("AWS::ApiGatewayV2::Stage", { DefaultRouteSettings: { ThrottlingRateLimit: 10, ThrottlingBurstLimit: 20 } });
+  });
+
+  it("exposes only public config to the Amplify build", () => {
+    const branch = Object.values(t.findResources("AWS::Amplify::Branch"))[0]!;
+    const names = (branch.Properties.EnvironmentVariables as { Name: string }[]).map(v => v.Name).sort();
+    expect(names).toEqual(["VITE_API_URL", "VITE_COGNITO_CLIENT_ID", "VITE_COGNITO_DOMAIN", "VITE_CONTACT_EMAIL", "VITE_PRIVACY_MODEL"]);
+    expect(branch.Properties.EnableAutoBuild).toBe(false);
+  });
+
+  it("rejects a daily limit outside 3–5", () => {
+    expect(() => synth({ dailyLimit: 6 })).toThrow();
+    expect(() => synth({ dailyLimit: 2 })).toThrow();
+  });
+});

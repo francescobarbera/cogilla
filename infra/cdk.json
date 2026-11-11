@@ -1,0 +1,11 @@
+{
+  "app": "npx tsx bin/app.ts",
+  "context": {
+    "region": "eu-west-1",
+    "dailyLimit": "5",
+    "openrouterSecretName": "deficienza-artificiale/openrouter",
+    "googleOAuthSecretName": "deficienza-artificiale/google-oauth",
+    "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
+    "@aws-cdk/core:stackRelativeExports": true
+  }
+}
