@@ -76,7 +76,7 @@ describe("landing and account", () => {
   });
   it("shows the logged-out and deleted toasts", async () => {
     let c = setup({ logged: false, flash: "loggedOut" }); await c.app.start();
-    expect($(".toast")!.textContent).toContain("Sei uscito. A presto.");
+    expect($(".toast")!.textContent).toContain("Hai chiuso la sessione. A presto.");
     c = setup({ logged: false, flash: "deleted" }); await c.app.start();
     expect($(".toast")!.textContent).toContain("Account eliminato.");
   });
@@ -121,7 +121,7 @@ describe("ask", () => {
     expect($(".counter")!.textContent).toContain("4 domande su 5 rimaste oggi");
     expect(document.body.innerHTML.toLowerCase()).not.toContain("credit");
     submit("ask"); await flush();
-    expect($("#q-err")!.textContent).toContain("Scrivi una domanda prima di inviare.");
+    expect($("#q-err")!.textContent).toContain("Scrivi prima la tua domanda.");
   });
   it("rephrase and refused are separate states and show that nothing was charged", async () => {
     const { app, api } = setup({ left: 3 });
@@ -141,7 +141,7 @@ describe("ask", () => {
     await app.start();
     expect(($("#q") as HTMLTextAreaElement).disabled).toBe(true);
     expect(($("#q") as HTMLTextAreaElement).placeholder).toBe("Torna dopo mezzanotte");
-    expect(text()).toContain("Ne hai di nuovo 5 a mezzanotte (00:00, ora italiana).");
+    expect(text()).toContain("Ne hai di nuovo 5 a mezzanotte (ora italiana).");
   });
   it("a 429 from the server switches to the 0-domande state; a 502 shows retry", async () => {
     const { app, api } = setup({ left: 2 });
@@ -169,7 +169,7 @@ describe("answer, contest and lock", () => {
   it("Contesta without marks shows a message; empty reason blocks sending", async () => {
     const { api } = await toAnswer();
     $("[data-act=contest]")!.click();
-    expect(text()).toContain("Segna almeno una frase per contestare.");
+    expect(text()).toContain("Scegli almeno una frase prima di contestare.");
     $("[data-s='1']")!.click();
     $("[data-act=contest]")!.click(); await flush();
     expect($("#e-1")).not.toBeNull();
@@ -183,7 +183,7 @@ describe("answer, contest and lock", () => {
     expect(api.contest).toHaveBeenCalledWith("t1", [{ sentence: 1, text: "Troppo" }, { sentence: 2, text: "Era in latino" }]);
     expect($$(".s-btn")).toHaveLength(0);
     expect($$(".s-static")).toHaveLength(4);
-    expect(text()).toContain("Risposta bloccata: ora puoi solo rispondere alla D.A.");
+    expect(text()).toContain("Non puoi più scegliere altre frasi.");
     expect($("[data-act=contest]")).toBeNull();
     expect(text()).toContain("Ha ceduto");
     expect(text()).toContain("Si difende");
@@ -199,7 +199,7 @@ describe("answer, contest and lock", () => {
     type("#i-1", "Galileo scrive 20 volte");
     $("[data-act=send-insist]")!.click(); await flush();
     expect(api.insist).toHaveBeenCalledWith("t2", 1, "Galileo scrive 20 volte");
-    expect(text()).toContain("Chiusa: tentativi finiti");
+    expect(text()).toContain("Discussione chiusa: tentativi finiti");
     expect($("[data-act=insist]")).toBeNull();
     expect(text()).toContain("Hai finito. Vediamo com’è andata.");
   });
@@ -208,7 +208,7 @@ describe("answer, contest and lock", () => {
     $("[data-s='1']")!.click(); type("#t-1", "Troppo");
     $("[data-act=contest]")!.click(); await flush();
     $("[data-act=giveup][data-id='1']")!.click();
-    expect(text()).toContain("Chiusa: hai lasciato stare");
+    expect(text()).toContain("Discussione chiusa: hai lasciato stare");
     expect(api.insist).not.toHaveBeenCalled();
   });
   it("unsent reasons are never sent: going to review sends only the token", async () => {
@@ -224,8 +224,8 @@ describe("answer, contest and lock", () => {
     $("[data-s='1']")!.click(); type("#t-1", "Troppo");
     $("[data-act=contest]")!.click(); await flush();
     expect($$(".s-btn")).toHaveLength(4);
-    expect(text()).toContain("La D.A. non ha risposto");
-    expect(text()).toContain("La tua obiezione non è stata inviata.");
+    expect(text()).toContain("Invio non riuscito");
+    expect(text()).toContain("La D.A. non ha ricevuto niente. Riprova tra poco.");
     expect(text()).not.toContain("La domanda non ti è stata scalata");
     $("[data-act=retry-action]")!.click(); await flush();
     expect(api.contest).toHaveBeenCalledTimes(2);
@@ -239,12 +239,12 @@ describe("review", () => {
     $("[data-act=review]")!.click(); await flush();
     expect($(".score .good .big")!.textContent).toBe("1,5/3");
     expect(text()).toContain("½ Vale mezzo");
-    expect(text()).toContain("Frase giusta, motivo sbagliato");
-    expect(text()).toContain("½ Le frasi giuste con il motivo sbagliato valgono mezzo.");
+    expect(text()).toContain("Frase scelta bene, motivo sbagliato");
+    expect(text()).toContain("½ Frase scelta bene ma motivo sbagliato: vale mezzo.");
     expect(text()).toContain("Errore sfuggito");
     expect(text()).toContain("Fonte vera.");
-    expect(text()).toContain("Trucco: Fonte falsa");
-    expect(text()).toContain("Trucco: Data o cifra");
+    expect(text()).toContain("Trucco: fonte falsa");
+    expect(text()).toContain("Trucco: data o cifra sbagliata");
     expect(text()).toContain("1 falso allarme");
     expect($("#rem-h")!.textContent).toContain("Da ricordare");
     expect($$(".r-item")).toHaveLength(4);
@@ -291,7 +291,7 @@ describe("functional review fixes", () => {
     const { app, api } = setup({ left: 4 });
     api.me.mockRejectedValueOnce(new ApiError(0, "network"));
     await app.start();
-    expect(text()).toContain("Non riesco a caricare il tuo account");
+    expect(text()).toContain("Account non caricato");
     expect(text()).not.toContain("Domande finite per oggi");
     expect(($("#q") as HTMLTextAreaElement).disabled).toBe(true);
     expect(($("#q") as HTMLTextAreaElement).placeholder).not.toBe("Torna dopo mezzanotte");
@@ -306,7 +306,7 @@ describe("functional review fixes", () => {
     api.consent.mockRejectedValueOnce(new ApiError(500, "internal"));
     ($("#consent") as HTMLInputElement).checked = true;
     submit("consent"); await flush();
-    expect($("#consent-save-err")!.textContent).toContain("Non sono riuscita a salvare la tua scelta. Riprova.");
+    expect($("#consent-save-err")!.textContent).toContain("Salvataggio non riuscito. Riprova.");
     expect($("#consent-save-err")!.getAttribute("role")).toBe("alert");
     expect(($("[data-form=consent] button[type=submit]") as HTMLButtonElement).disabled).toBe(false);
     submit("consent"); await flush();
@@ -344,7 +344,7 @@ describe("functional review fixes", () => {
     const { api } = await toAnswer();
     api.review.mockRejectedValueOnce(new ApiError(502, "x"));
     $("[data-act=review]")!.click(); await flush();
-    expect(text()).toContain("Revisione non disponibile");
+    expect(text()).toContain("Qualcosa è andato storto");
     expect(text()).not.toContain("La domanda non ti è stata scalata");
     $("[data-act=retry-review]")!.click(); await flush();
     expect($(".score")).not.toBeNull();
@@ -355,7 +355,7 @@ describe("functional review fixes", () => {
     api.deleteAccount.mockRejectedValueOnce(new ApiError(500, "delete_failed"));
     $("[data-act=menu]")!.click(); $("[data-act=ask-delete]")!.click();
     $("[data-act=confirm-delete]")!.click(); await flush();
-    expect($("#del-err")!.textContent).toContain("Non sono riuscita a eliminare l’account.");
+    expect($("#del-err")!.textContent).toContain("Eliminazione non riuscita. Riprova tra poco.");
     expect(text()).not.toContain("La domanda non ti è stata scalata");
     expect(auth.logout).not.toHaveBeenCalled();
     $("[data-act=confirm-delete]")!.click(); await flush();
@@ -370,7 +370,8 @@ describe("security review fixes (single-use tokens, model cap)", () => {
     api.generate.mockRejectedValueOnce(new ApiError(429, "model_limit", { quota: quota(3) }));
     type("#q", "x"); submit("ask"); await flush();
     expect(text()).toContain("La D.A. ha parlato abbastanza per oggi");
-    expect(text()).toContain("Nessuna domanda scalata: ne hai ancora 3 su 5 oggi.");
+    expect($("#q-notice .nocharge")!.textContent!.trim()).toBe(it_["ask.notCharged.short"]);
+    expect(text()).not.toContain("ne hai ancora");
     expect(text()).not.toContain("Domande finite per oggi");
   });
   it("after a failed Contesta the retry uses the fresh token the server handed back", async () => {
@@ -387,14 +388,14 @@ describe("security review fixes (single-use tokens, model cap)", () => {
     $("[data-s='1']")!.click(); type("#t-1", "Troppo");
     $("[data-act=contest]")!.click(); await flush();
     expect(text()).toContain("La D.A. ha parlato abbastanza per oggi");
-    expect(text()).not.toContain("La D.A. non ha risposto");
+    expect(text()).not.toContain("Invio non riuscito");
     $("[data-act=review]")!.click(); await flush();
     expect(api.review).toHaveBeenCalledWith("t1-fresh");
   });
   it("delete copy says the day counter stays, without name or email", async () => {
     const { app } = setup(); await app.start();
     $("[data-act=menu]")!.click(); $("[data-act=ask-delete]")!.click();
-    expect($("#del-b")!.textContent).toContain("Resta solo il conteggio delle domande di oggi, senza nome né email");
+    expect($("#del-b")!.textContent).toContain("Resta solo il numero di domande usate oggi, senza nome né email");
   });
 });
 
@@ -463,5 +464,46 @@ describe("R1: 403 identity_unavailable vs 401", () => {
     await app.start(); await flush();
     expect(auth.login).not.toHaveBeenCalled();
     expect($("h1")!.textContent).not.toBe(it_["identity.title"]);
+  });
+});
+
+describe("copy review 12/11/2026: singular keys, insist empty error, short no-charge note", () => {
+  it("the catalogue has the four new keys with the designer's wording", () => {
+    expect(it_).toMatchObject({
+      "header.left.aria.one": "1 domanda su {max} rimasta oggi",
+      "review.left.one": "Ti resta 1 domanda oggi.",
+      "defence.insist.empty": "Scrivi il motivo, oppure annulla.",
+      "ask.notCharged.short": "Nessuna domanda scalata.",
+      "review.reasonOther": "Frase scelta bene, motivo sbagliato",
+      "review.halfNote": "Frase scelta bene ma motivo sbagliato: vale mezzo."
+    });
+    expect(Object.keys(it_)).toHaveLength(160);
+  });
+  it("header aria uses the singular at 1 domanda left and the plural otherwise", async () => {
+    await setup({ left: 1 }).app.start();
+    expect($(".counter .sr-only")!.textContent).toBe("1 domanda su 5 rimasta oggi");
+    await setup({ left: 2 }).app.start();
+    expect($(".counter .sr-only")!.textContent).toBe("2 domande su 5 rimaste oggi");
+  });
+  it("review hint uses review.left.one at 1 domanda left", async () => {
+    const ctx = setup({ left: 2 });
+    await toAnswer(ctx); // generate leaves 1
+    $("[data-act=review]")!.click(); await flush();
+    expect(text()).toContain("Ti resta 1 domanda oggi.");
+    const ctx2 = setup({ left: 3 });
+    await toAnswer(ctx2); // leaves 2
+    $("[data-act=review]")!.click(); await flush();
+    expect(text()).not.toContain("Ti resta 1 domanda oggi.");
+    expect(text()).toContain(it_["review.left"].replace("{n}", "2"));
+  });
+  it("an empty insist shows defence.insist.empty, not the objection error", async () => {
+    const { api } = await toAnswer();
+    $("[data-s='1']")!.click(); type("#t-1", "Troppo");
+    $("[data-act=contest]")!.click(); await flush();
+    $("[data-act=insist][data-id='1']")!.click();
+    $("[data-act=send-insist]")!.click(); await flush();
+    expect($("#ie-1")!.textContent!.trim()).toBe(it_["defence.insist.empty"]);
+    expect(text()).not.toContain(it_["answer.objection.empty"]);
+    expect(api.insist).not.toHaveBeenCalled();
   });
 });

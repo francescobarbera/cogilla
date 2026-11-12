@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defenceMessages, generateMessages, parseDefence, parseGenerated } from "../src/prompts.js";
+import { defenceMessages, generateMessages, parseDefence, parseGenerated, tipMessages } from "../src/prompts.js";
 import { parseJsonObject } from "../src/openrouter.js";
 import type { Exercise } from "../src/exercise.js";
 import { GALILEO } from "./helpers.js";
@@ -51,5 +51,15 @@ describe("prompt-injection resistance", () => {
   });
   it("rejects a defence missing a reply", () => {
     expect(() => parseDefence({ replies: [] }, ex, [{ sentence: 0, objection: "a", attempt: 1 }])).toThrow();
+  });
+});
+
+describe("voice (copy review 12/11/2026)", () => {
+  it("generate, defence and tip prompts tell the model to use tu", () => {
+    const prompts = [generateMessages("Q")[0]!, defenceMessages(ex, [{ sentence: 0, objection: "a", attempt: 1 }])[0]!, tipMessages(ex, ["cifra"], [])[0]!];
+    for (const p of prompts) expect(p.content).toContain("Dai del tu all'utente.");
+  });
+  it("asks for the truth text in the present tense", () => {
+    expect(generateMessages("Q")[0]!.content).toContain('"truth": come stanno davvero le cose, al presente,');
   });
 });

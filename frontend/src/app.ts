@@ -61,7 +61,7 @@ export function createApp(d: AppDeps) {
   const header = () => !S.logged || !S.user ? "" : `
 <header class="top"><div class="wrap">
   <a class="brand" href="#" data-act="home"><span class="logo" aria-hidden="true">${T("app.short")}</span><span class="brand-name">${T("app.name")}</span><span class="sr-only">${T("app.name")}</span></a>
-  <span class="counter ${S.quota.left === 0 ? "counter--zero" : ""}"><span class="sr-only">${T("header.left.aria", { n: S.quota.left, max: S.quota.max })}</span>
+  <span class="counter ${S.quota.left === 0 ? "counter--zero" : ""}"><span class="sr-only">${T(S.quota.left === 1 ? "header.left.aria.one" : "header.left.aria", { n: S.quota.left, max: S.quota.max })}</span>
     <span class="dots" aria-hidden="true">${Array.from({ length: S.quota.max }, (_, i) => `<i class="${i < S.quota.left ? "" : "off"}"></i>`).join("")}</span>
     <span aria-hidden="true">${T("header.left", { n: S.quota.left, max: S.quota.max })}</span></span>
   <div class="menu-anchor">
@@ -151,7 +151,7 @@ export function createApp(d: AppDeps) {
       ${st === "empty" ? `<p class="err" id="q-err">${ic("alert")}${T("ask.empty")}</p>` : ""}
       <p class="hint" id="q-hint">${T("ask.hint")}</p>
     </div>
-    ${n ? `<div class="notice notice--${n[0]}" id="q-notice" role="${st === "error" ? "alert" : "status"}">${ic(n[1])}<div><strong>${T(n[2] + ".title")}</strong><p>${body(n[2])}</p>${st === "rephrase" || st === "refused" || st === "limit" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged", { n: S.quota.left, max: S.quota.max })}</p>` : ""}</div></div>` : ""}
+    ${n ? `<div class="notice notice--${n[0]}" id="q-notice" role="${st === "error" ? "alert" : "status"}">${ic(n[1])}<div><strong>${T(n[2] + ".title")}</strong><p>${body(n[2])}</p>${st === "rephrase" || st === "refused" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged", { n: S.quota.left, max: S.quota.max })}</p>` : st === "limit" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged.short")}</p>` : ""}</div></div>` : ""}
     ${failed ? `<div id="q-notice">${errorNotice("load.error", "retry-load")}</div>` : ""}
     ${busy ? `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("ask.loading")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i></div></div>` : ""}
     <div class="composer-actions">
@@ -246,7 +246,7 @@ export function createApp(d: AppDeps) {
   <aside class="remember" aria-labelledby="rem-h"><h2 id="rem-h">${ic("bulb")}${T("review.remember")}</h2><p>${esc(r.tip)}</p></aside>
   <div class="next">
     <button class="btn btn-primary" type="button" data-act="new" ${S.quota.left === 0 ? "disabled" : ""}>${ic("plus")}${T("review.new")}</button>
-    <p class="hint">${S.quota.left === 0 ? T("ask.none.body", { max: S.quota.max }) : T("review.left", { n: S.quota.left })}</p>
+    <p class="hint">${S.quota.left === 0 ? T("ask.none.body", { max: S.quota.max }) : S.quota.left === 1 ? T("review.left.one") : T("review.left", { n: S.quota.left })}</p>
   </div>
 </main>${dialog()}`;
     },
@@ -300,7 +300,7 @@ export function createApp(d: AppDeps) {
     if (m.state === "defended") out.push(`<div class="thread-actions"><button class="btn btn-secondary btn-sm" type="button" data-act="insist" data-id="${id}">${ic("pencil")}${T("defence.insist")}</button><button class="btn btn-ghost btn-sm" type="button" data-act="giveup" data-id="${id}">${T("defence.giveUp")}</button><span class="hint">${T("defence.left")}</span></div>`);
     if (m.state === "insisting") out.push(`<div class="field"><label for="i-${id}" class="label insist-label">${T("defence.insist.label")} · ${T("defence.attempt", { n: 2 })}</label>
       <textarea id="i-${id}" data-ins="${id}" rows="2" maxlength="280" ${m.err ? `aria-invalid="true" aria-describedby="ie-${id}"` : ""}>${esc(m.insistText)}</textarea>
-      ${m.err ? `<p class="err" id="ie-${id}">${ic("alert")}${T("answer.objection.empty")}</p>` : ""}
+      ${m.err ? `<p class="err" id="ie-${id}">${ic("alert")}${T("defence.insist.empty")}</p>` : ""}
       <div class="thread-actions insist-actions"><button class="btn btn-primary btn-sm" type="button" data-act="send-insist" data-id="${id}" ${S.thinking ? "disabled" : ""}>${T("defence.insist.send")}</button><button class="btn btn-ghost btn-sm" type="button" data-act="cancel-insist" data-id="${id}">${T("defence.insist.cancel")}</button></div></div>`);
     if (m.state === "closed") out.push(`<p class="closed-line">${ic("lock")}${T("defence.closed")}</p>`);
     if (m.state === "gaveup") out.push(`<p class="closed-line">${ic("lock")}${T("defence.gaveUp")}</p>`);

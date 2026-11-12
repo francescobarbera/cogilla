@@ -46,24 +46,24 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
 
   await shot(page, "answer-locked-pending");
   // locked + defence
-  await expect(page.getByText("Risposta bloccata: ora puoi solo rispondere alla D.A.")).toBeVisible();
+  await expect(page.getByText("Non puoi più scegliere altre frasi.")).toBeVisible();
   await expect(page.locator(".s-btn")).toHaveCount(0);
   await expect(page.locator("#th-2")).toContainText("Ha ceduto");
   await expect(page.locator("#th-1")).toContainText("Si difende");
   await page.locator("[data-act=insist][data-id='1']").click();
   await page.locator("#i-1").fill("Davvero, è troppo.");
   await page.locator("[data-act=send-insist][data-id='1']").click();
-  await expect(page.locator("#th-1")).toContainText("Chiusa: tentativi finiti");
+  await expect(page.locator("#th-1")).toContainText("Discussione chiusa: tentativi finiti");
   await page.locator("[data-act=giveup][data-id='0']").click();
   await expect(page.getByText("Hai finito. Vediamo com’è andata.")).toBeVisible();
   await shot(page, "defence-closed");
-  await page.getByRole("button", { name: "Vai alla revisione" }).click();
+  await page.getByRole("button", { name: "Scopri com’è andata" }).click();
 
   // review
   await expect(page.getByRole("heading", { name: "Com’è andata" })).toBeVisible();
   await expect(page.locator(".score .good .big")).toHaveText("1,5/2");
   await expect(page.getByText("½ Vale mezzo")).toBeVisible();
-  await expect(page.getByText("Frase giusta, motivo sbagliato")).toBeVisible();
+  await expect(page.getByText("Frase scelta bene, motivo sbagliato")).toBeVisible();
   await expect(page.getByText("1 falso allarme")).toBeVisible();
   await expect(page.locator(".r-item")).toHaveCount(3); // sentence 3 (unsent) is not shown
   await expect(page.getByText("Le cifre esagerate sono l’errore che si nota di meno.")).toBeVisible();
@@ -96,7 +96,7 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   await page.locator(".avatar").click();
   await page.getByRole("button", { name: "Elimina account" }).click();
   await page.getByRole("button", { name: "Elimina per sempre" }).click();
-  await expect(page.getByText("Account eliminato. Abbiamo cancellato i tuoi dati.")).toBeVisible();
+  await expect(page.getByText("Account eliminato.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Continua con Google" })).toBeVisible();
 
   const state = await (await request.get("/__e2e/state")).json();
@@ -132,11 +132,11 @@ test("a valid JWT whose Cognito user has no Google identity gets 403 and an erro
   const me = page.waitForResponse(r => r.url().endsWith("/api/me"));
   await page.reload();
   expect((await me).status()).toBe(403);
-  await expect(page.getByRole("heading", { name: "Non riesco a usare questo account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Questo account non funziona qui" })).toBeVisible();
   await page.waitForTimeout(500);
   expect((await (await request.get("/__e2e/state")).json()).authorizeCalls).toBe(before);
   await page.getByRole("button", { name: "Esci e riprova" }).click();
-  await expect(page.getByText("Sei uscito. A presto.")).toBeVisible();
+  await expect(page.getByText("Hai chiuso la sessione. A presto.")).toBeVisible();
 });
 
 test("logout returns to the logged-out landing", async ({ page }) => {
@@ -146,5 +146,5 @@ test("logout returns to the logged-out landing", async ({ page }) => {
   await page.getByRole("button", { name: "Inizia" }).click();
   await page.locator(".avatar").click();
   await page.getByRole("button", { name: "Esci" }).click();
-  await expect(page.getByText("Sei uscito. A presto.")).toBeVisible();
+  await expect(page.getByText("Hai chiuso la sessione. A presto.")).toBeVisible();
 });
