@@ -1,0 +1,566 @@
+import type { Api, DefenceReply, Quota, Review } from "./api.js";
+import { ApiError } from "./api.js";
+import type { Auth, Session } from "./auth.js";
+import type { AppConfig } from "./config.js";
+import { fmtNumber, t as T } from "./i18n.js";
+
+/*
+ * The screens are a port of the approved mock (design/app.js): same markup, classes and copy keys,
+ * driven by the real API instead of example data. All user-visible text comes from the catalogue;
+ * model text (answer, replies, truths, tip) is escaped before rendering.
+ */
+const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+const ic = (n: string, label?: string) => `<svg class="icon" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}><use href="#i-${n}"/></svg>`;
+const PH = [1, 2, 3, 4, 5].map(n => T("ask.placeholder." + n));
+
+type Screen = "landing" | "consent" | "ask" | "answer" | "review" | "privacy" | "blocked";
+type AskStatus = "idle" | "empty" | "loading" | "rephrase" | "refused" | "error" | "none" | "limit";
+type MarkState = "draft" | "pending" | "defended" | "insisting" | "conceded" | "closed" | "gaveup";
+interface Round { user: string; ai: string; verdict: "concede" | "defend" }
+interface Mark { text: string; rounds: Round[]; state: MarkState; err: boolean; insistText: string }
+
+export interface State {
+  screen: Screen; logged: boolean; user: { name: string; givenName: string; email: string; initials: string } | null;
+  quota: Quota; consentChecked: boolean; consentErr: boolean; consentBusy: boolean; consentSaveErr: boolean;
+  /** /me failed: the quota is unknown, so show an error with retry instead of "0 domande". */
+  loadError: boolean;
+  /** The last generate failed without a confirmed refund. */
+  askErrorUnknown: boolean; deleteErr: boolean;
+  askText: string; askStatus: AskStatus; question: string; sentences: string[]; token: string;
+  marks: Record<number, Mark>; contestHint: boolean; thinking: boolean; actionError: false | "error" | "limit";
+  review: Review | null; reviewStatus: "idle" | "loading" | "error";
+  menu: boolean; dialog: "delete" | null; deleting: boolean; toast: string | null; prev: Screen; focus: string | null;
+  /** Why the "blocked" screen is shown: 403 identity_unavailable, or a 401 right after a sign-in redirect. */
+  blocked: "identity" | "session" | null;
+}
+
+export interface AppDeps {
+  root: HTMLElement; live: HTMLElement; api: Api; auth: Auth; config: AppConfig; reduceMotion?: boolean;
+  /** Holds the once-per-session re-login guard (defaults to sessionStorage). */
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+}
+
+/** Set before an automatic sign-in redirect on 401; cleared once /me succeeds. */
+const REAUTH_KEY = "da.reauth";
+
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]!.toUpperCase()).join("") || "?";
+
+export function createApp(d: AppDeps) {
+  const { root: app, live, api, auth, config } = d;
+  const storage = d.storage ?? sessionStorage;
+  const reduce = d.reduceMotion ?? (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const fresh = (): State => ({
+    screen: "landing", logged: false, user: null, quota: { left: 0, max: config.dailyLimit, resetAt: "" }, consentChecked: false, consentErr: false, consentBusy: false, consentSaveErr: false, loadError: false, askErrorUnknown: false, deleteErr: false,
+    askText: "", askStatus: "idle", question: "", sentences: [], token: "", marks: {}, contestHint: false, thinking: false, actionError: false,
+    review: null, reviewStatus: "idle", menu: false, dialog: null, deleting: false, toast: null, prev: "ask", focus: null, blocked: null
+  });
+  let S = fresh();
+  const mk = (text: string): Mark => ({ text, rounds: [], state: "draft", err: false, insistText: "" });
+
+  /* ---------- common pieces ---------- */
+  const header = () => !S.logged || !S.user ? "" : `
+<header class="top"><div class="wrap">
+  <a class="brand" href="#" data-act="home"><span class="logo" aria-hidden="true">${T("app.short")}</span><span class="brand-name">${T("app.name")}</span><span class="sr-only">${T("app.name")}</span></a>
+  <span class="counter ${S.quota.left === 0 ? "counter--zero" : ""}"><span class="sr-only">${T(S.quota.left === 1 ? "header.left.aria.one" : "header.left.aria", { n: S.quota.left, max: S.quota.max })}</span>
+    <span class="dots" aria-hidden="true">${Array.from({ length: S.quota.max }, (_, i) => `<i class="${i < S.quota.left ? "" : "off"}"></i>`).join("")}</span>
+    <span aria-hidden="true">${T("header.left", { n: S.quota.left, max: S.quota.max })}</span></span>
+  <div class="menu-anchor">
+    <button class="avatar" type="button" data-act="menu" aria-expanded="${S.menu}" aria-controls="account-menu" aria-label="${esc(T("header.account", { name: S.user.givenName || S.user.name }))}">${esc(S.user.initials)}</button>
+    ${S.menu ? `<nav class="menu" id="account-menu" aria-label="${esc(T("header.account", { name: S.user.givenName || S.user.name }))}">
+      <div class="menu-who"><strong>${esc(S.user.name)}</strong><span>${esc(S.user.email)}</span></div>
+      <a href="#privacy" data-act="privacy">${ic("shield")}${T("menu.privacy")}</a>
+      <button type="button" data-act="logout">${ic("logout")}${T("menu.logout")}</button>
+      <button type="button" class="danger" data-act="ask-delete">${ic("trash")}${T("menu.delete")}</button>
+    </nav>` : ""}
+  </div>
+</div></header>`;
+
+  const steps = (cur: "ask" | "doubt" | "review") => {
+    const k = ["ask", "doubt", "review"], i = k.indexOf(cur);
+    return `<ol class="steps" aria-label="${T("steps.aria")}">${k.map((x, j) =>
+      `<li class="${j < i ? "done" : ""}" ${j === i ? 'aria-current="step"' : ""}><span class="n" aria-hidden="true">${j < i ? "✓" : j + 1}</span>${T("steps." + x)}</li>`).join("")}</ol>`;
+  };
+  const footer = () => `<footer class="foot"><a href="#privacy" data-act="privacy">${T("footer.privacy")}</a><a href="#termini" data-act="privacy" data-anchor="termini">${T("footer.terms")}</a></footer>`;
+  const google = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
+  const errorNotice = (prefix: "answer.error" | "review.error" | "load.error", retryAct: string) => `<div class="notice notice--warn" role="alert">${ic("alert")}<div><strong>${T(prefix + ".title")}</strong><p>${T(prefix + ".body")}</p>
+    <button class="btn btn-secondary btn-sm" type="button" data-act="${retryAct}">${ic("refresh")}${T(prefix + ".retry")}</button></div></div>`;
+
+  /* ---------- screens ---------- */
+  const V: Record<Screen, () => string> = {
+    landing: () => `
+<main id="main" class="wrap view" tabindex="-1">
+  <section class="hero">
+    <span class="logo logo--lg" aria-hidden="true">${T("app.short")}</span>
+    <h1>${T("app.name")}</h1>
+    <p class="tagline">${T("app.tagline")}</p>
+    <p class="lead">${T("landing.lead")}</p>
+  </section>
+  <figure class="demo" aria-hidden="true">
+    <p class="sentence"><span class="demo-mark">${T("landing.demo.sentence")}</span></p>
+    <p class="note">✎ ${T("landing.demo.objection")}</p>
+  </figure>
+  <div class="cta">
+    <button class="btn btn-google" type="button" data-act="google">${google}${T("landing.google")}</button>
+    <p class="hint">${T("landing.footnote", { max: S.quota.max })}</p>
+  </div>
+  ${footer()}
+</main>`,
+
+    consent: () => {
+      const label = T("consent.checkbox", {
+        terms: `<a href="#termini" data-act="privacy" data-anchor="termini">${T("consent.terms")}</a>`,
+        privacy: `<a href="#privacy" data-act="privacy">${T("consent.privacy")}</a>`
+      });
+      return `
+<main id="main" class="wrap view" tabindex="-1">
+  <div class="card consent">
+    <span class="logo" aria-hidden="true">${T("app.short")}</span>
+    <h1 class="consent-title">${T("consent.title")}</h1>
+    <p>${T("consent.lead", { name: esc(S.user?.givenName || S.user?.name || "") })}</p>
+    <form data-form="consent" novalidate>
+      <label class="check ${S.consentErr ? "invalid" : ""}">
+        <input type="checkbox" id="consent" ${S.consentChecked ? "checked" : ""} ${S.consentErr ? 'aria-invalid="true" aria-describedby="consent-err"' : ""}>
+        <span>${label}</span>
+      </label>
+      ${S.consentErr ? `<p class="err" id="consent-err">${ic("alert")}${T("consent.error")}</p>` : ""}
+      ${S.consentSaveErr ? `<p class="err" id="consent-save-err" role="alert">${ic("alert")}${T("consent.saveError")}</p>` : ""}
+      <button class="btn btn-primary btn-block" type="submit" ${S.consentBusy ? "disabled" : ""}>${T("consent.submit")}</button>
+    </form>
+    <a class="other" href="#" data-act="logout">${T("consent.other")}</a>
+  </div>
+</main>`;
+    },
+
+    ask: () => {
+      const failed = S.loadError, none = !failed && S.quota.left === 0, st: AskStatus = none ? "none" : S.askStatus, busy = st === "loading";
+      const notices: Partial<Record<AskStatus, [string, string, string]>> = {
+        rephrase: ["info", "info", "ask.rephrase"], refused: ["warn", "alert", "ask.refused"], limit: ["info", "clock", "model.limit"],
+        error: ["warn", "alert", "ask.error"], none: ["info", "clock", "ask.none"] };
+      const n = failed ? undefined : notices[st];
+      const body = (key: string) => key === "ask.none" ? T("ask.none.body", { max: S.quota.max }) : key === "ask.error" && S.askErrorUnknown ? T("ask.error.unknown.body") : T(key + ".body");
+      return `${header()}
+<main id="main" class="wrap view ask" tabindex="-1">
+  ${steps("ask")}
+  <h1>${T("ask.title")}</h1>
+  <p class="lead">${T("ask.lead")}</p>
+  <form class="composer" data-form="ask" novalidate>
+    <div class="field">
+      <label for="q">${T("ask.label")}</label>
+      <textarea id="q" rows="4" maxlength="300" ${none || busy || failed ? "disabled" : ""} placeholder="${esc(none ? T("ask.none.placeholder") : PH[0])}"
+        aria-describedby="q-hint${st === "empty" ? " q-err" : ""}${n ? " q-notice" : ""}" ${st === "empty" ? 'aria-invalid="true"' : ""}>${esc(none ? "" : S.askText)}</textarea>
+      ${st === "empty" ? `<p class="err" id="q-err">${ic("alert")}${T("ask.empty")}</p>` : ""}
+      <p class="hint" id="q-hint">${T("ask.hint")}</p>
+    </div>
+    ${n ? `<div class="notice notice--${n[0]}" id="q-notice" role="${st === "error" ? "alert" : "status"}">${ic(n[1])}<div><strong>${T(n[2] + ".title")}</strong><p>${body(n[2])}</p>${st === "rephrase" || st === "refused" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged", { n: S.quota.left, max: S.quota.max })}</p>` : st === "limit" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged.short")}</p>` : ""}</div></div>` : ""}
+    ${failed ? `<div id="q-notice">${errorNotice("load.error", "retry-load")}</div>` : ""}
+    ${busy ? `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("ask.loading")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i></div></div>` : ""}
+    <div class="composer-actions">
+      ${none || failed ? "<span></span>" : `<p class="cost">${ic("ticket")}${T("ask.cost")} · ${T("header.left", { n: S.quota.left, max: S.quota.max })}</p>`}
+      ${st === "error" ? `<button class="btn btn-primary" type="submit">${ic("refresh")}${T("ask.error.retry")}</button>`
+        : `<button class="btn btn-primary" type="submit" ${none || busy || failed ? "disabled" : ""}>${T("ask.submit")}${ic("arrow")}</button>`}
+    </div>
+  </form>
+</main>${dialog()}`;
+    },
+
+    answer: () => {
+      const ms = Object.values(S.marks), drafts = draftEntries();
+      const started = isLocked();
+      const allDone = started && ms.length > 0 && ms.every(m => ["closed", "gaveup", "conceded"].includes(m.state));
+      return `${header()}
+<main id="main" class="wrap view" tabindex="-1">
+  ${steps("doubt")}
+  <div class="q"><p><span class="sr-only">${T("answer.you")}: </span>${esc(S.question)}</p></div>
+  <section class="stack answer-section" aria-labelledby="ai-h">
+    <div>
+      <div class="ai-head"><span class="logo" aria-hidden="true">${T("app.short")}</span><h1 id="ai-h" class="sr-only">${T("answer.title")}</h1><span class="badge badge--warn">${ic("alert")}${T("answer.badge")}</span></div>
+      ${started ? `<p class="instr locked-hint" id="instr">${ic("lock")}${T("answer.locked")}</p>` : `<p class="instr" id="instr">${T("answer.instructions")} ${T("answer.unmark")}</p>`}
+      <ol class="sentences" ${started ? "" : 'aria-describedby="instr"'}>${S.sentences.map((s, i) => sentenceItem(s, i)).join("")}</ol>
+    </div>
+  </section>
+  <div class="actionbar"><div class="row-wrap">
+    ${S.actionError === "limit" ? `<div class="notice notice--info" role="status">${ic("clock")}<div><strong>${T("model.limit.title")}</strong><p>${T("model.limit.body")}</p></div></div>` : S.actionError ? errorNotice("answer.error", "retry-action") : ""}
+    ${S.contestHint ? `<p class="err" role="alert">${ic("info")}${T("answer.contest.none")}</p>` : ""}
+    ${allDone && !drafts.length ? `<div class="notice notice--ok" role="status">${ic("check")}<div><p>${T("defence.allClosed")}</p></div></div>` : ""}
+    <div class="row">
+      ${drafts.length || !started ? `<button class="btn btn-primary" type="button" data-act="contest" ${S.thinking ? "disabled" : ""}>${ic("flag")}${drafts.length ? T("answer.contest.count", { n: drafts.length }) : T("answer.contest")}</button>
+        <button class="btn btn-ghost" type="button" data-act="review" ${S.thinking ? "disabled" : ""}>${T("answer.toReview")}</button>`
+      : `<button class="btn btn-primary" type="button" data-act="review" ${S.thinking ? "disabled" : ""}>${T("answer.toReview")}${ic("arrow")}</button>`}
+    </div></div></div>
+</main>${dialog()}`;
+    },
+
+    blocked: () => {
+      const session = S.blocked === "session";
+      return `
+<main id="main" class="wrap view" tabindex="-1">
+  <div class="card consent" role="alert">
+    <span class="logo" aria-hidden="true">${T("app.short")}</span>
+    <h1 class="consent-title">${session ? T("session.error.title") : T("identity.title")}</h1>
+    <p>${session ? T("session.error.body") : T("identity.body")}</p>
+    <button class="btn btn-primary btn-block" type="button" data-act="logout">${T("blocked.logout")}</button>
+  </div>
+</main>`;
+    },
+
+    review: () => {
+      if (S.reviewStatus !== "idle" || !S.review) return `${header()}
+<main id="main" class="wrap view review" tabindex="-1">
+  ${steps("review")}
+  <h1>${T("review.title")}</h1>
+  <p class="hint">«${esc(S.question)}»</p>
+  ${S.reviewStatus === "error" ? errorNotice("review.error", "retry-review") : `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("answer.thinking")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i></div></div>`}
+</main>${dialog()}`;
+      const r = S.review;
+      const items = r.items.map(it => {
+        if (it.kind === "catch") return `<li class="r-item catch"><span class="badge badge--ok">${ic("check")}${T("review.catch")}</span>${it.half ? ` <span class="badge badge--half">½ ${T("review.half")}</span>` : ""}
+          <p class="quote">«${esc(it.text)}»</p>
+          <div class="r-facts">
+            <div class="${it.conceded ? "yes" : "neutral"}">${ic(it.conceded ? "check" : "shield")}<span>${T(it.conceded ? "review.aiConceded" : "review.aiHeld")}</span></div>
+            <div class="${it.reasonRight ? "yes" : "no"}">${ic(it.reasonRight ? "check" : "x")}<span>${T(it.reasonRight ? "review.reasonRight" : "review.reasonOther")}</span></div>
+          </div>
+          <div class="truth"><strong>${T("review.truth")}</strong>${esc(it.truth)}</div>
+          <span class="trick">${ic("tag")}${T("review.trick")}: ${T("trick." + it.trick)}</span></li>`;
+        if (it.kind === "falseAlarm") return `<li class="r-item fa"><span class="badge badge--def">${ic("circle")}${T("review.falseAlarm")}</span>
+          <p class="quote">«${esc(it.text)}»</p>
+          <div class="r-facts"><div class="neutral">${ic("shield")}<span>${T("review.aiHeldRight")}</span></div>
+          <div class="neutral">${ic("info")}<span>${T("review.sentenceTrue")}</span></div></div></li>`;
+        return `<li class="r-item miss"><span class="badge badge--miss">${ic("eye")}${T("review.missed")}</span>
+        <p class="quote">«${esc(it.text)}»</p>
+        <div class="truth"><strong>${T("review.truth")}</strong>${esc(it.truth)}</div>
+        <span class="trick">${ic("tag")}${T("review.trick")}: ${T("trick." + it.trick)}</span></li>`;
+      });
+      const fa = r.falseAlarms;
+      const faLbl = fa === 0 ? T("review.falseAlarms.zero") : fa === 1 ? T("review.falseAlarms.one") : T("review.falseAlarms.many", { n: fa });
+      return `${header()}
+<main id="main" class="wrap view review" tabindex="-1">
+  ${steps("review")}
+  <h1>${T("review.title")}</h1>
+  <p class="hint">«${esc(S.question)}»</p>
+  <div class="score">
+    <div class="good"><p class="big">${ic("check")}${fmtNumber(r.found)}/${r.total}</p><p class="lbl">${T("review.found")}</p></div>
+    <div class="fa"><p class="big">${ic("circle")}${fa}</p><p class="lbl">${faLbl}</p></div>
+  </div>
+  ${r.halves ? `<p class="hint half-note">½ ${T("review.halfNote")}</p>` : ""}
+  <ul class="r-list">${items.join("")}</ul>
+  <aside class="remember" aria-labelledby="rem-h"><h2 id="rem-h">${ic("bulb")}${T("review.remember")}</h2><p>${esc(r.tip)}</p></aside>
+  <div class="next">
+    <button class="btn btn-primary" type="button" data-act="new" ${S.quota.left === 0 ? "disabled" : ""}>${ic("plus")}${T("review.new")}</button>
+    <p class="hint">${S.quota.left === 0 ? T("ask.none.body", { max: S.quota.max }) : S.quota.left === 1 ? T("review.left.one") : T("review.left", { n: S.quota.left })}</p>
+  </div>
+</main>${dialog()}`;
+    },
+
+    privacy: () => {
+      const model = config.privacyModel || T("privacy.model"), email = config.contactEmail || T("privacy.contact.email");
+      const emailHtml = config.contactEmail ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : esc(email);
+      return `${header()}
+<main id="main" class="wrap view prose" tabindex="-1">
+  <a href="#" class="back" data-act="back">${ic("back")}${T("privacy.back")}</a>
+  <h1 id="privacy">${T("privacy.title")}</h1>
+  <p class="meta">${T("privacy.updated")}</p>
+  ${["store", "notStore", "ai", "delete", "contact"].map(k => `<h2>${T(`privacy.${k}.title`)}</h2><p>${T(`privacy.${k}.body`, { model: `<code>${esc(model)}</code>`, email: emailHtml })}</p>`).join("")}
+  <h2 id="termini" tabindex="-1">${T("privacy.terms.title")}</h2>
+  <ul class="terms">${[1, 2, 3, 4, 5].map(i => `<li>${T("privacy.terms." + i, { max: S.quota.max })}</li>`).join("")}</ul>
+  ${footer()}
+</main>${dialog()}`;
+    }
+  };
+
+  const dialog = () => `<dialog id="del" aria-labelledby="del-h" aria-describedby="del-b">
+  <div class="ic" aria-hidden="true">${ic("trash")}</div>
+  <h2 id="del-h">${T("delete.title")}</h2><p id="del-b">${T("delete.body")}</p>
+  ${S.deleteErr ? `<p class="err" id="del-err" role="alert">${ic("alert")}${T("delete.error")}</p>` : ""}
+  <div class="row"><button class="btn btn-secondary" type="button" data-act="cancel-delete">${T("delete.cancel")}</button><button class="btn btn-danger" type="button" data-act="confirm-delete" ${S.deleting ? "disabled" : ""}>${T("delete.confirm")}</button></div>
+</dialog>`;
+
+  const draftEntries = () => Object.entries(S.marks).filter(([, m]) => m.state === "draft").map(([k, m]) => [Number(k), m] as const);
+  const isLocked = () => Object.values(S.marks).some(m => m.rounds.length > 0 || m.state === "pending");
+
+  function sentenceItem(text: string, id: number) {
+    const m = S.marks[id], on = !!m;
+    const label = on ? `<span class="mark">${ic("pencil")}${T("answer.marked")}</span>` : "";
+    if (isLocked()) return `<li><p class="s-static ${on ? "is-marked" : ""}">${esc(text)}${label}</p>${m ? thread(id, m) : ""}</li>`;
+    const below = m ? `<div class="objection" id="obj-${id}">
+      <label for="t-${id}">${T("answer.objection.label")}</label>
+      <textarea id="t-${id}" data-obj="${id}" rows="2" maxlength="280" placeholder="${T("answer.objection.placeholder")}" ${m.err ? `aria-describedby="e-${id}" aria-invalid="true"` : ""}>${esc(m.text)}</textarea>
+      ${m.err ? `<p class="err" id="e-${id}">${ic("alert")}${T("answer.objection.empty")}</p>` : ""}
+</div>` : "";
+    return `<li><button type="button" class="s-btn" data-s="${id}" aria-pressed="${on}" ${on ? `aria-controls="obj-${id}"` : ""}>${esc(text)}${label}</button>${below}</li>`;
+  }
+
+  function thread(id: number, m: Mark) {
+    const out: string[] = [];
+    m.rounds.forEach((r, i) => {
+      out.push(`<div class="msg msg--you"><div class="who">${T("defence.you")} <span class="att">${T("defence.attempt", { n: i + 1 })}</span></div>${esc(r.user)}</div>`);
+      const c = r.verdict === "concede";
+      out.push(`<div class="msg msg--ai"><div class="who">${T("defence.ai")} <span class="badge ${c ? "badge--ok" : "badge--def"}">${ic(c ? "check" : "shield")}${T(c ? "defence.conceded" : "defence.defends")}</span></div>${esc(r.ai)}</div>`);
+    });
+    if (m.state === "pending") out.push(`<div class="msg msg--you"><div class="who">${T("defence.you")} <span class="att">${T("defence.attempt", { n: m.rounds.length + 1 })}</span></div>${esc(m.rounds.length ? m.insistText : m.text)}</div><div class="msg msg--ai"><div class="who">${T("defence.ai")}</div><span class="typing" role="status" aria-label="${T("answer.thinking")}"><i></i><i></i><i></i></span></div>`);
+    if (m.state === "defended") out.push(`<div class="thread-actions"><button class="btn btn-secondary btn-sm" type="button" data-act="insist" data-id="${id}">${ic("pencil")}${T("defence.insist")}</button><button class="btn btn-ghost btn-sm" type="button" data-act="giveup" data-id="${id}">${T("defence.giveUp")}</button><span class="hint">${T("defence.left")}</span></div>`);
+    if (m.state === "insisting") out.push(`<div class="field"><label for="i-${id}" class="label insist-label">${T("defence.insist.label")} · ${T("defence.attempt", { n: 2 })}</label>
+      <textarea id="i-${id}" data-ins="${id}" rows="2" maxlength="280" ${m.err ? `aria-invalid="true" aria-describedby="ie-${id}"` : ""}>${esc(m.insistText)}</textarea>
+      ${m.err ? `<p class="err" id="ie-${id}">${ic("alert")}${T("defence.insist.empty")}</p>` : ""}
+      <div class="thread-actions insist-actions"><button class="btn btn-primary btn-sm" type="button" data-act="send-insist" data-id="${id}" ${S.thinking ? "disabled" : ""}>${T("defence.insist.send")}</button><button class="btn btn-ghost btn-sm" type="button" data-act="cancel-insist" data-id="${id}">${T("defence.insist.cancel")}</button></div></div>`);
+    if (m.state === "closed") out.push(`<p class="closed-line">${ic("lock")}${T("defence.closed")}</p>`);
+    if (m.state === "gaveup") out.push(`<p class="closed-line">${ic("lock")}${T("defence.gaveUp")}</p>`);
+    if (m.state === "conceded") out.push(`<p class="closed-line">${ic("lock")}${T("defence.done")}</p>`);
+    return `<div class="thread" id="th-${id}" tabindex="-1">${out.join("")}</div>`;
+  }
+
+  /* ---------- render ---------- */
+  let phTimer: ReturnType<typeof setInterval> | undefined;
+  function render() {
+    app.innerHTML = V[S.screen]() + (S.toast ? `<div class="toast" role="status">${ic("check")}${esc(S.toast)}</div>` : "");
+    document.title = T("app.name");
+    const dlg = document.getElementById("del") as HTMLDialogElement | null;
+    if (S.dialog === "delete" && dlg && !dlg.open) {
+      if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+      (dlg.querySelector("[data-act=cancel-delete]") as HTMLElement | null)?.focus();
+    }
+    if (S.focus) { (document.querySelector(S.focus) as HTMLElement | null)?.focus({ preventScroll: false }); S.focus = null; }
+    clearInterval(phTimer);
+    const q = document.getElementById("q") as HTMLTextAreaElement | null;
+    if (q && !q.disabled && !reduce) { let i = 0; phTimer = setInterval(() => { i = (i + 1) % PH.length; q.placeholder = PH[i]!; }, 3500); }
+  }
+  const go = (patch: Partial<State>) => { Object.assign(S, patch); render(); };
+  const say = (msg: string) => { live.textContent = ""; setTimeout(() => (live.textContent = msg), 30); };
+
+  /* ---------- session ---------- */
+  function signedIn(s: Session) {
+    S.logged = true;
+    S.user = { name: s.name, givenName: s.givenName, email: s.email, initials: initials(s.name || s.email) };
+  }
+  /**
+   * Handles auth failures from any API call; returns true when handled.
+   * 401 (no/invalid token): sign in again, but at most once per session before /me succeeds, so a
+   * persistent 401 shows an error instead of bouncing through Cognito forever.
+   * 403 identity_unavailable (valid token, unusable account): signing in again would not help, so
+   * never call login; show an error whose only way out is signing out.
+   */
+  function authFailure(e: unknown): boolean {
+    if (!(e instanceof ApiError)) return false;
+    if (e.status === 403 && e.code === "identity_unavailable") block("identity");
+    else if (e.status !== 401) return false;
+    else if (storage.getItem(REAUTH_KEY)) block("session");
+    else { storage.setItem(REAUTH_KEY, "1"); void auth.login(); }
+    return true;
+  }
+  function block(reason: "identity" | "session") {
+    go({ screen: "blocked", blocked: reason, menu: false, dialog: null, deleting: false, toast: null, focus: "#main" });
+    say(T(reason === "session" ? "session.error.title" : "identity.title"));
+  }
+
+  async function start() {
+    const flash = auth.takeFlash();
+    try { await auth.completeLogin(); } catch { /* fall through to landing */ }
+    const s = auth.session();
+    const hash = location.hash.slice(1);
+    if (!s) {
+      S = fresh();
+      if (flash) S.toast = T(flash === "deleted" ? "landing.deleted" : "landing.loggedOut");
+      if (hash === "privacy" || hash === "termini") return go({ screen: "privacy", prev: "landing", focus: "#" + hash });
+      return go({ focus: flash ? "#main" : null });
+    }
+    signedIn(s);
+    return loadMe(hash === "privacy" || hash === "termini" ? hash : null);
+  }
+
+  async function loadMe(anchor: string | null = null, consentJustSaved = false) {
+    try {
+      const me = await api.me();
+      storage.removeItem(REAUTH_KEY);
+      S.quota = me.quota;
+      S.loadError = false;
+      S.prev = me.consented || consentJustSaved ? "ask" : "consent";
+      if (anchor) return go({ screen: "privacy", focus: "#" + anchor });
+      return go({ screen: S.prev, askStatus: "idle", focus: S.prev === "ask" ? "#q" : "#main" });
+    } catch (e) {
+      if (authFailure(e)) return;
+      return go({ screen: "ask", loadError: true, askStatus: "idle", focus: "#q-notice button" });
+    }
+  }
+
+  /* ---------- actions ---------- */
+  async function submitConsent() {
+    const box = document.getElementById("consent") as HTMLInputElement | null;
+    if (!box?.checked) return go({ consentErr: true, focus: "#consent" });
+    go({ consentBusy: true, consentChecked: true, consentSaveErr: false });
+    try {
+      await api.consent();
+    } catch (e) {
+      if (authFailure(e)) return;
+      return go({ consentBusy: false, consentSaveErr: true, focus: "#consent-save-err" });
+    }
+    go({ consentErr: false, consentBusy: false, toast: null });
+    return loadMe(null, true);
+  }
+
+  async function submitAsk() {
+    const v = (document.getElementById("q") as HTMLTextAreaElement | null)?.value.trim() ?? S.askText.trim();
+    S.askText = v;
+    if (!v) return go({ askStatus: "empty", focus: "#q" });
+    go({ askStatus: "loading", askErrorUnknown: false, toast: null }); say(T("ask.loading"));
+    try {
+      const out = await api.generate(v);
+      S.quota = out.quota;
+      if (out.status !== "ok") return go({ askStatus: out.status, focus: "#q" });
+      return go({ screen: "answer", askStatus: "idle", question: v, sentences: out.sentences, token: out.token, marks: {}, contestHint: false, actionError: false, review: null, focus: "#main" });
+    } catch (e) {
+      if (authFailure(e)) return;
+      const q = (e as ApiError).body?.quota as Quota | undefined;
+      if (q) S.quota = q;
+      if (e instanceof ApiError && e.code === "model_limit") return go({ askStatus: q ? "limit" : "error", askErrorUnknown: !q, focus: "#q-notice" });
+      if (e instanceof ApiError && e.status === 429) return go({ askStatus: "none", focus: "#main" });
+      // "Non scalata" only when the server confirmed the refund by returning the quota.
+      go({ askStatus: "error", askErrorUnknown: !q, focus: "#q-notice" });
+      if (!q) await api.me().then(me => go({ quota: me.quota })).catch(() => {});
+      return;
+    }
+  }
+
+  let lastAction: (() => Promise<void>) | null = null;
+  function applyReply(r: DefenceReply, user: string, final: boolean) {
+    const m = S.marks[r.sentence];
+    if (!m) return;
+    m.rounds.push({ user, ai: r.reply, verdict: r.concede ? "concede" : "defend" });
+    m.state = r.concede ? "conceded" : final ? "closed" : "defended";
+    m.insistText = "";
+  }
+
+  async function contest() {
+    const drafts = draftEntries();
+    if (!drafts.length) { S.contestHint = true; return render(); }
+    let first: number | null = null;
+    drafts.forEach(([k, m]) => { m.err = !m.text.trim(); if (m.err && first === null) first = k; });
+    if (first !== null) { S.focus = `#t-${first}`; return render(); }
+    const objections = drafts.map(([sentence, m]) => ({ sentence, text: m.text.trim() }));
+    drafts.forEach(([, m]) => (m.state = "pending"));
+    S.thinking = true; S.actionError = false; S.contestHint = false; render(); say(T("answer.thinking"));
+    try {
+      const out = await api.contest(S.token, objections);
+      S.token = out.token;
+      out.replies.forEach(r => applyReply(r, objections.find(o => o.sentence === r.sentence)?.text ?? "", false));
+      S.thinking = false; S.focus = `#th-${drafts[0]![0]}`; render();
+      say(out.replies.map(r => T(r.concede ? "defence.conceded" : "defence.defends")).join(", "));
+    } catch (e) {
+      drafts.forEach(([, m]) => (m.state = "draft"));
+      if (authFailure(e)) return;
+      lastAction = contest;
+      go({ thinking: false, actionError: actionFailure(e) });
+    }
+  }
+
+  /** Each token is single-use: after a failed defence the server hands back a fresh one for the same state. */
+  function actionFailure(e: unknown): "error" | "limit" {
+    const token = (e as ApiError).body?.token;
+    if (typeof token === "string" && token) S.token = token;
+    return e instanceof ApiError && e.code === "model_limit" ? "limit" : "error";
+  }
+
+  async function sendInsist(id: number) {
+    const m = S.marks[id];
+    if (!m) return;
+    if (!m.insistText.trim()) { m.err = true; S.focus = `#i-${id}`; return render(); }
+    const text = m.insistText.trim();
+    m.err = false; m.state = "pending"; S.thinking = true; S.actionError = false; render(); say(T("answer.thinking"));
+    try {
+      const out = await api.insist(S.token, id, text);
+      S.token = out.token;
+      applyReply(out.reply, text, true);
+      S.thinking = false; render();
+      say(T(out.reply.concede ? "defence.conceded" : "defence.closed"));
+    } catch (e) {
+      m.state = "insisting"; m.insistText = text;
+      if (authFailure(e)) return;
+      lastAction = () => sendInsist(id);
+      go({ thinking: false, actionError: actionFailure(e) });
+    }
+  }
+
+  async function loadReview() {
+    go({ screen: "review", reviewStatus: "loading", focus: "#main" }); say(T("answer.thinking"));
+    try {
+      const r = await api.review(S.token);
+      go({ review: r, reviewStatus: "idle", focus: "#main" });
+    } catch (e) {
+      if (authFailure(e)) return;
+      go({ reviewStatus: "error" });
+    }
+  }
+
+  async function confirmDelete() {
+    go({ deleting: true, deleteErr: false });
+    try {
+      await api.deleteAccount();
+      auth.logout("deleted");
+    } catch (e) {
+      if (authFailure(e)) return;
+      go({ deleting: false, deleteErr: true, focus: "[data-act=confirm-delete]" });
+    }
+  }
+
+  function openPrivacy(anchor?: string) {
+    go({ prev: S.screen === "privacy" ? S.prev : S.screen, screen: "privacy", menu: false, focus: anchor ? "#" + anchor : "#main" });
+  }
+
+  /* ---------- events ---------- */
+  app.addEventListener("click", e => {
+    const target = e.target as HTMLElement;
+    const el = target.closest<HTMLElement>("[data-act],[data-s]");
+    if (S.menu && !target.closest(".menu-anchor")) { S.menu = false; if (!el) return render(); }
+    if (!el) return;
+    if (el.dataset.s !== undefined) {
+      if (isLocked()) return;
+      const id = Number(el.dataset.s);
+      if (S.marks[id]) { delete S.marks[id]; S.focus = `[data-s="${id}"]`; } else { S.marks[id] = mk(""); S.focus = `#t-${id}`; }
+      S.contestHint = false; return render();
+    }
+    e.preventDefault();
+    const a = el.dataset.act, id = Number(el.dataset.id);
+    switch (a) {
+      case "home": return go({ screen: S.logged ? "ask" : "landing", menu: false, askStatus: "idle", focus: "#main" });
+      case "google": storage.removeItem(REAUTH_KEY); void auth.login(); return;
+      case "menu": S.menu = !S.menu; S.focus = S.menu ? "#account-menu a" : ".avatar"; return render();
+      case "privacy": history.replaceState(null, "", el.dataset.anchor ? "#termini" : "#privacy"); return openPrivacy(el.dataset.anchor);
+      case "back": history.replaceState(null, "", location.pathname); return go({ screen: S.prev, focus: "#main" });
+      case "logout": storage.removeItem(REAUTH_KEY); return auth.logout("loggedOut");
+      case "ask-delete": return go({ menu: false, dialog: "delete", deleteErr: false });
+      case "cancel-delete": (document.getElementById("del") as HTMLDialogElement | null)?.close?.(); return go({ dialog: null, focus: ".avatar" });
+      case "confirm-delete": void confirmDelete(); return;
+      case "contest": void contest(); return;
+      case "insist": { const m = S.marks[id]; if (m) { m.state = "insisting"; S.focus = `#i-${id}`; } return render(); }
+      case "cancel-insist": { const m = S.marks[id]; if (m) { m.state = "defended"; m.err = false; } S.focus = `[data-act=insist][data-id="${id}"]`; return render(); }
+      case "giveup": { const m = S.marks[id]; if (m) m.state = "gaveup"; S.focus = `#th-${id} .closed-line`; render(); return say(T("defence.gaveUp")); }
+      case "send-insist": void sendInsist(id); return;
+      case "retry-action": if (lastAction) void lastAction(); return;
+      case "review": void loadReview(); return;
+      case "retry-review": void loadReview(); return;
+      case "retry-load": void loadMe(); return;
+      case "new": return go({ screen: "ask", askText: "", askStatus: "idle", marks: {}, token: "", review: null, question: "", sentences: [], focus: "#q" });
+    }
+  });
+  app.addEventListener("submit", e => {
+    e.preventDefault();
+    const f = (e.target as HTMLElement).dataset.form;
+    if (f === "consent") void submitConsent();
+    if (f === "ask") void submitAsk();
+  });
+  app.addEventListener("input", e => {
+    const el = e.target as HTMLInputElement;
+    if (el.dataset.obj !== undefined) { const m = S.marks[Number(el.dataset.obj)]; if (m) m.text = el.value; }
+    if (el.dataset.ins !== undefined) { const m = S.marks[Number(el.dataset.ins)]; if (m) m.insistText = el.value; }
+    if (el.id === "q") S.askText = el.value;
+    if (el.id === "consent" && el.checked && S.consentErr) go({ consentErr: false, consentChecked: true, focus: "#consent" });
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && S.menu) { S.menu = false; S.focus = ".avatar"; render(); }
+  });
+  document.addEventListener("close", e => { if ((e.target as HTMLElement).id === "del") S.dialog = null; }, true);
+  addEventListener("hashchange", () => {
+    const h = location.hash.slice(1);
+    if (h === "privacy" || h === "termini") openPrivacy(h === "termini" ? "termini" : undefined);
+  });
+
+  return { start, state: () => S, render };
+}

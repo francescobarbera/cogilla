@@ -1,0 +1,64 @@
+/** Minimal OpenRouter chat client. Server-side only: the key is read from Secrets Manager by the Lambda. */
+export interface ChatMessage { role: "system" | "user"; content: string }
+
+export interface Llm {
+  /** Returns the parsed JSON object produced by the model. Throws LlmError on any failure. */
+  json(messages: ChatMessage[]): Promise<unknown>;
+}
+
+export class LlmError extends Error {
+  constructor(readonly code: string) { super(code); }
+}
+
+export interface OpenRouterOptions {
+  apiKey: () => Promise<string>;
+  model: string;
+  fetchFn?: typeof fetch;
+  timeoutMs?: number;
+  endpoint?: string;
+}
+
+export class OpenRouterClient implements Llm {
+  constructor(private readonly o: OpenRouterOptions) {
+    if (!o.model) throw new Error("OPENROUTER_MODEL is not set");
+  }
+
+  async json(messages: ChatMessage[]): Promise<unknown> {
+    const f = this.o.fetchFn ?? fetch;
+    let res: Response;
+    try {
+      res = await f(this.o.endpoint ?? "https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${await this.o.apiKey()}`,
+          "content-type": "application/json",
+          "x-title": "Deficienza Artificiale"
+        },
+        body: JSON.stringify({
+          model: this.o.model,
+          messages,
+          temperature: 0.7,
+          max_tokens: 1200,
+          response_format: { type: "json_object" },
+          // Reasoning off: with it on, Claude Haiku 5.5 spent all 1200 tokens reasoning and returned no JSON (#3).
+          reasoning: { effort: "none" }
+        }),
+        signal: AbortSignal.timeout(this.o.timeoutMs ?? 20_000)
+      });
+    } catch {
+      throw new LlmError("network");
+    }
+    if (!res.ok) throw new LlmError(`http_${res.status}`);
+    let body: { choices?: { message?: { content?: string } }[] };
+    try { body = await res.json() as typeof body; } catch { throw new LlmError("bad_body"); }
+    const content = body.choices?.[0]?.message?.content;
+    if (typeof content !== "string") throw new LlmError("no_content");
+    return parseJsonObject(content);
+  }
+}
+
+/** Accepts a bare JSON object, optionally wrapped in a ```json fence. */
+export function parseJsonObject(text: string): unknown {
+  const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  try { return JSON.parse(trimmed); } catch { throw new LlmError("not_json"); }
+}

@@ -1,0 +1,31 @@
+import { App } from "aws-cdk-lib";
+import { DaStack, type DaConfig } from "../lib/stack.js";
+
+const app = new App();
+const ctx = (k: string) => {
+  const v = app.node.tryGetContext(k);
+  return v === undefined || v === null ? undefined : String(v);
+};
+const need = (k: string) => {
+  const v = ctx(k);
+  if (!v) throw new Error(`Missing CDK context "${k}" (pass -c ${k}=... ; see README). No secret values go here.`);
+  return v;
+};
+
+const config: DaConfig = {
+  googleClientId: need("googleClientId"),
+  googleOAuthSecretName: need("googleOAuthSecretName"),
+  openrouterSecretName: need("openrouterSecretName"),
+  openrouterModel: need("openrouterModel"),
+  cognitoDomainPrefix: need("cognitoDomainPrefix"),
+  contactEmail: need("contactEmail"),
+  dailyLimit: Number(ctx("dailyLimit") ?? "5"),
+  modelDailyLimit: ctx("modelDailyLimit") ? Number(ctx("modelDailyLimit")) : undefined,
+  extraOrigins: (ctx("extraOrigins") ?? "").split(",").map(s => s.trim()).filter(Boolean)
+};
+
+// Region is eu-west-1 per the issue; account comes from the deploying profile (none needed for synth).
+new DaStack(app, "DeficienzaArtificiale", {
+  env: { region: ctx("region") ?? "eu-west-1", account: process.env.CDK_DEFAULT_ACCOUNT },
+  config
+});

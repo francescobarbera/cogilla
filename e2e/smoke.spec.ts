@@ -1,0 +1,150 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Set E2E_SHOTS=1 to save screenshots (test-results/shots) for a visual check against design/screenshots.
+const shot = async (page: Page, name: string) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true }); };
+
+test("main flow: sign-in → consent → ask → mark → contest → insist → review → new question → delete", async ({ page, request }) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(String(e)));
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Deficienza Artificiale");
+  await expect(page.locator("input[type=password], input[type=email]")).toHaveCount(0);
+  await shot(page, "landing");
+  await page.getByRole("button", { name: "Continua con Google" }).click();
+
+  // first sign-in: consent
+  await expect(page.getByRole("heading", { name: "Un’ultima cosa" })).toBeVisible();
+  await page.getByRole("button", { name: "Inizia" }).click();
+  await expect(page.getByText("Spunta la casella per continuare.")).toBeVisible();
+  await page.locator("#consent").check();
+  await page.getByRole("button", { name: "Inizia" }).click();
+
+  // ask
+  const q = page.getByLabel("La tua domanda");
+  await expect(q).toBeFocused();
+  await expect(page.locator(".counter")).toContainText("5/5 oggi");
+  await q.fill("Come ha fatto Galileo a scoprire le lune di Giove?");
+  await page.getByRole("button", { name: "Chiedi" }).click();
+
+  // answer
+  await expect(page.getByText("Contiene errori voluti")).toBeVisible();
+  await expect(page.locator(".counter")).toContainText("4/5 oggi");
+  const s = (i: number) => page.locator(`[data-s="${i}"]`);
+  await s(2).focus();
+  await page.keyboard.press("Enter"); // keyboard marking
+  await expect(s(2)).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#t-2").fill("Il titolo è in latino: anche il libro era in latino.");
+  await s(1).click();
+  await page.locator("#t-1").fill("Mi sembra esagerato.");
+  await s(0).click();
+  await page.locator("#t-0").fill("Non lo costruì lui.");
+  await s(3).click();
+  await page.locator("#t-3").fill("Questo motivo non lo invio");
+  await s(3).click(); // unmark: never sent
+  await page.getByRole("button", { name: "Contesta (3)" }).click();
+
+  await shot(page, "answer-locked-pending");
+  // locked + defence
+  await expect(page.getByText("Non puoi più scegliere altre frasi.")).toBeVisible();
+  await expect(page.locator(".s-btn")).toHaveCount(0);
+  await expect(page.locator("#th-2")).toContainText("Ha ceduto");
+  await expect(page.locator("#th-1")).toContainText("Si difende");
+  await page.locator("[data-act=insist][data-id='1']").click();
+  await page.locator("#i-1").fill("Davvero, è troppo.");
+  await page.locator("[data-act=send-insist][data-id='1']").click();
+  await expect(page.locator("#th-1")).toContainText("Discussione chiusa: tentativi finiti");
+  await page.locator("[data-act=giveup][data-id='0']").click();
+  await expect(page.getByText("Hai finito. Vediamo com’è andata.")).toBeVisible();
+  await shot(page, "defence-closed");
+  await page.getByRole("button", { name: "Scopri com’è andata" }).click();
+
+  // review
+  await expect(page.getByRole("heading", { name: "Com’è andata" })).toBeVisible();
+  await expect(page.locator(".score .good .big")).toHaveText("1,5/2");
+  await expect(page.getByText("½ Vale mezzo")).toBeVisible();
+  await expect(page.getByText("Frase scelta bene, motivo sbagliato")).toBeVisible();
+  await expect(page.getByText("1 falso allarme")).toBeVisible();
+  await expect(page.locator(".r-item")).toHaveCount(3); // sentence 3 (unsent) is not shown
+  await expect(page.getByText("Le cifre esagerate sono l’errore che si nota di meno.")).toBeVisible();
+  await expect(page.getByText("Ti restano 4 domande oggi.")).toBeVisible();
+  await shot(page, "review");
+  await page.getByRole("button", { name: "Nuova domanda" }).click();
+
+  // non-factual question costs nothing
+  await page.getByLabel("La tua domanda").fill("Secondo te è meglio il mare o la montagna?");
+  await page.getByRole("button", { name: "Chiedi" }).click();
+  await expect(page.getByText("Prova a riformularla")).toBeVisible();
+  await expect(page.getByText("Nessuna domanda scalata: ne hai ancora 4 su 5 oggi.")).toBeVisible();
+  await shot(page, "ask-rephrase");
+
+  // privacy terms anchor
+  await page.locator(".avatar").click();
+  await page.getByRole("link", { name: "Privacy" }).first().click();
+  await expect(page.getByText("e2e/model")).toBeVisible();
+  await expect(page.locator("#termini")).toHaveText("Termini");
+  await page.getByRole("link", { name: "Indietro" }).click();
+
+  // the OpenRouter key never reaches the browser
+  const html = await page.content();
+  const scripts = await page.evaluate(() => [...document.scripts].map(s => s.src));
+  for (const src of scripts) expect(await (await request.get(src)).text()).not.toContain("sk-or-");
+  expect(html).not.toContain("sk-or-");
+
+  // delete account
+  const jwt = await page.evaluate(() => sessionStorage.getItem("da.idToken"));
+  await page.locator(".avatar").click();
+  await page.getByRole("button", { name: "Elimina account" }).click();
+  await page.getByRole("button", { name: "Elimina per sempre" }).click();
+  await expect(page.getByText("Account eliminato.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continua con Google" })).toBeVisible();
+
+  const state = await (await request.get("/__e2e/state")).json();
+  expect(state.deletedUsers).toHaveLength(1);
+  // the same, still signature-valid JWT is now denied with 403 identity_unavailable (401 is only for a missing/invalid token)
+  const after = await request.get("/api/me", { headers: { authorization: `Bearer ${jwt}` } });
+  expect(after.status()).toBe(403);
+  expect(await after.json()).toEqual({ error: "identity_unavailable" });
+  const sub = String(state.deletedUsers[0]).replace(/^Google_/, "");
+  // The profile goes; the day's counters stay (keyed by a hash of the Google identity) so delete cannot reset the cap
+  expect(Object.entries(state.counts).some(([k, v]) => k.includes("|DAY|") && v === 1)).toBe(true);
+  expect(state.consent).not.toContain(sub);
+  expect(state.modelAuth).toEqual(["Bearer sk-or-e2e-never-in-browser"]);
+  expect(errors).toEqual([]);
+});
+
+test("API rejects requests without a valid JWT", async ({ request }) => {
+  for (const [method, path] of [["get", "/api/me"], ["post", "/api/exercise"], ["post", "/api/review"], ["delete", "/api/account"]] as const) {
+    const res = await request[method](path, { headers: { authorization: "Bearer forged" }, data: method === "get" ? undefined : {} });
+    expect(res.status()).toBe(401);
+  }
+});
+
+test("a valid JWT whose Cognito user has no Google identity gets 403 and an error, not a sign-in loop", async ({ page, request }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continua con Google" }).click();
+  await page.locator("#consent").check();
+  await page.getByRole("button", { name: "Inizia" }).click();
+  await expect(page.locator("#q")).toBeVisible();
+  const before = (await (await request.get("/__e2e/state")).json()).authorizeCalls as number;
+  const token = await page.evaluate(() => sessionStorage.getItem("da.idToken"));
+  expect((await request.post("/__e2e/unlink-google", { data: { token } })).status()).toBe(200);
+  const me = page.waitForResponse(r => r.url().endsWith("/api/me"));
+  await page.reload();
+  expect((await me).status()).toBe(403);
+  await expect(page.getByRole("heading", { name: "Questo account non funziona qui" })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect((await (await request.get("/__e2e/state")).json()).authorizeCalls).toBe(before);
+  await page.getByRole("button", { name: "Esci e riprova" }).click();
+  await expect(page.getByText("Hai chiuso la sessione. A presto.")).toBeVisible();
+});
+
+test("logout returns to the logged-out landing", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continua con Google" }).click();
+  await page.locator("#consent").check();
+  await page.getByRole("button", { name: "Inizia" }).click();
+  await page.locator(".avatar").click();
+  await page.getByRole("button", { name: "Esci" }).click();
+  await expect(page.getByText("Hai chiuso la sessione. A presto.")).toBeVisible();
+});

@@ -1,0 +1,19 @@
+{
+  "name": "@da/infra",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "synth": "cdk synth --quiet"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.173.0",
+    "constructs": "^10.4.2"
+  },
+  "devDependencies": {
+    "aws-cdk": "^2.173.0",
+    "esbuild": "^0.24.0",
+    "tsx": "^4.19.2"
+  }
+}

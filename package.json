@@ -1,0 +1,22 @@
+{
+  "name": "deficienza-artificiale",
+  "private": true,
+  "type": "module",
+  "workspaces": ["backend", "infra", "frontend", "e2e"],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build -w frontend",
+    "synth": "npm run synth -w infra",
+    "e2e": "npm run e2e -w e2e"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@types/node": "^22.10.0",
+    "eslint": "^9.17.0",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.0",
+    "vitest": "^2.1.8"
+  }
+}
