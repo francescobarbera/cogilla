@@ -28,9 +28,11 @@ function setup(opts: { logged?: boolean; consented?: boolean; left?: number; max
     review: vi.fn(async (): Promise<Review> => REVIEW),
     deleteAccount: vi.fn(async () => {})
   } satisfies Api;
-  const app = createApp({ root: document.getElementById("app")!, live: document.getElementById("live")!, api, auth, reduceMotion: true,
+  const mem = new Map<string, string>();
+  const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+  const app = createApp({ root: document.getElementById("app")!, live: document.getElementById("live")!, api, auth, reduceMotion: true, storage,
     config: { apiUrl: "", cognitoDomain: "", clientId: "", redirectUri: "", privacyModel: "vendor/model-x", contactEmail: "privacy@example.com", dailyLimit: opts.max ?? 5 } });
-  return { app, api, auth };
+  return { app, api, auth, storage };
 }
 
 const REVIEW: Review = {
@@ -393,5 +395,73 @@ describe("security review fixes (single-use tokens, model cap)", () => {
     const { app } = setup(); await app.start();
     $("[data-act=menu]")!.click(); $("[data-act=ask-delete]")!.click();
     expect($("#del-b")!.textContent).toContain("Resta solo il conteggio delle domande di oggi, senza nome né email");
+  });
+});
+
+describe("R1: 403 identity_unavailable vs 401", () => {
+  const forbidden = () => new ApiError(403, "identity_unavailable", { error: "identity_unavailable" });
+  const blockedScreen = () => {
+    expect($("h1")!.textContent).toBe(it_["identity.title"]);
+    expect(text()).toContain(it_["identity.body"]);
+    expect($$("#main button").map(b => b.textContent!.trim())).toEqual([it_["blocked.logout"]]);
+  };
+  it("403 identity_unavailable on /me: no login, error and a single sign-out way out", async () => {
+    const { app, api, auth } = setup();
+    api.me.mockRejectedValue(forbidden());
+    await app.start(); await flush();
+    expect(auth.login).not.toHaveBeenCalled();
+    blockedScreen();
+    expect($(".avatar")).toBeNull();
+    $("[data-act=logout]")!.click();
+    expect(auth.logout).toHaveBeenCalledWith("loggedOut");
+    expect(auth.login).not.toHaveBeenCalled();
+  });
+  it("403 identity_unavailable on any later call (generate, contest, review, delete) never calls login", async () => {
+    for (const act of ["generate", "contest", "review", "deleteAccount"] as const) {
+      const ctx = setup();
+      if (act === "generate") { await ctx.app.start(); ctx.api.generate.mockRejectedValueOnce(forbidden()); type("#q", "Domanda?"); submit("ask"); await flush(); }
+      else if (act === "deleteAccount") { await ctx.app.start(); ctx.api.deleteAccount.mockRejectedValueOnce(forbidden()); $("[data-act=menu]")!.click(); $("[data-act=ask-delete]")!.click(); $("[data-act=confirm-delete]")!.click(); await flush(); }
+      else {
+        await toAnswer(ctx);
+        if (act === "contest") ctx.api.contest.mockRejectedValueOnce(forbidden()); else ctx.api.review.mockRejectedValueOnce(forbidden());
+        if (act === "contest") { $("[data-s='1']")!.click(); type("#t-1", "Troppo"); }
+        $(`[data-act=${act}]`)!.click(); await flush();
+      }
+      expect(ctx.auth.login, act).not.toHaveBeenCalled();
+      expect(ctx.auth.logout, act).not.toHaveBeenCalled();
+      blockedScreen();
+    }
+  });
+  it("401 redirects to sign-in once; a second 401 before /me succeeds shows an error instead of looping", async () => {
+    const { app, api, auth, storage } = setup();
+    api.me.mockRejectedValue(new ApiError(401, "unauthorized"));
+    await app.start(); await flush();
+    expect(auth.login).toHaveBeenCalledTimes(1);
+    // back from Cognito, same session: still 401
+    await app.start(); await flush();
+    expect(auth.login).toHaveBeenCalledTimes(1);
+    expect($("h1")!.textContent).toBe(it_["session.error.title"]);
+    expect(text()).toContain(it_["session.error.body"]);
+    expect($$("#main button").map(b => b.textContent!.trim())).toEqual([it_["blocked.logout"]]);
+    $("[data-act=logout]")!.click();
+    expect(auth.logout).toHaveBeenCalledWith("loggedOut");
+    expect(storage.getItem("da.reauth")).toBeNull();
+  });
+  it("a successful /me resets the guard, so a later expiry (401) still redirects to sign-in", async () => {
+    const { app, api, auth } = setup();
+    api.me.mockRejectedValueOnce(new ApiError(401, "unauthorized"));
+    await app.start(); await flush();
+    await app.start(); await flush(); // sign-in worked: /me ok
+    expect($("#q")).not.toBeNull();
+    api.generate.mockRejectedValueOnce(new ApiError(401, "unauthorized"));
+    type("#q", "Domanda?"); submit("ask"); await flush();
+    expect(auth.login).toHaveBeenCalledTimes(2);
+  });
+  it("a plain 403 without identity_unavailable is not treated as an auth failure", async () => {
+    const { app, api, auth } = setup();
+    api.me.mockRejectedValueOnce(new ApiError(403, "forbidden"));
+    await app.start(); await flush();
+    expect(auth.login).not.toHaveBeenCalled();
+    expect($("h1")!.textContent).not.toBe(it_["identity.title"]);
   });
 });

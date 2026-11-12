@@ -92,6 +92,7 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   expect(html).not.toContain("sk-or-");
 
   // delete account
+  const jwt = await page.evaluate(() => sessionStorage.getItem("da.idToken"));
   await page.locator(".avatar").click();
   await page.getByRole("button", { name: "Elimina account" }).click();
   await page.getByRole("button", { name: "Elimina per sempre" }).click();
@@ -100,6 +101,10 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
 
   const state = await (await request.get("/__e2e/state")).json();
   expect(state.deletedUsers).toHaveLength(1);
+  // the same, still signature-valid JWT is now denied with 403 identity_unavailable (401 is only for a missing/invalid token)
+  const after = await request.get("/api/me", { headers: { authorization: `Bearer ${jwt}` } });
+  expect(after.status()).toBe(403);
+  expect(await after.json()).toEqual({ error: "identity_unavailable" });
   const sub = String(state.deletedUsers[0]).replace(/^Google_/, "");
   // The profile goes; the day's counters stay (keyed by a hash of the Google identity) so delete cannot reset the cap
   expect(Object.entries(state.counts).some(([k, v]) => k.includes("|DAY|") && v === 1)).toBe(true);
@@ -113,6 +118,25 @@ test("API rejects requests without a valid JWT", async ({ request }) => {
     const res = await request[method](path, { headers: { authorization: "Bearer forged" }, data: method === "get" ? undefined : {} });
     expect(res.status()).toBe(401);
   }
+});
+
+test("a valid JWT whose Cognito user has no Google identity gets 403 and an error, not a sign-in loop", async ({ page, request }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continua con Google" }).click();
+  await page.locator("#consent").check();
+  await page.getByRole("button", { name: "Inizia" }).click();
+  await expect(page.locator("#q")).toBeVisible();
+  const before = (await (await request.get("/__e2e/state")).json()).authorizeCalls as number;
+  const token = await page.evaluate(() => sessionStorage.getItem("da.idToken"));
+  expect((await request.post("/__e2e/unlink-google", { data: { token } })).status()).toBe(200);
+  const me = page.waitForResponse(r => r.url().endsWith("/api/me"));
+  await page.reload();
+  expect((await me).status()).toBe(403);
+  await expect(page.getByRole("heading", { name: "Non riesco a usare questo account" })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect((await (await request.get("/__e2e/state")).json()).authorizeCalls).toBe(before);
+  await page.getByRole("button", { name: "Esci e riprova" }).click();
+  await expect(page.getByText("Sei uscito. A presto.")).toBeVisible();
 });
 
 test("logout returns to the logged-out landing", async ({ page }) => {

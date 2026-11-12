@@ -27,7 +27,7 @@ export interface DaConfig {
   cognitoDomainPrefix: string;
   contactEmail: string;
   dailyLimit: number;
-  /** Max model calls per Google identity per Rome day; defaults to dailyLimit × 10. */
+  /** Max model calls per Google identity per Rome day (1–1000); defaults to 100 (see README). */
   modelDailyLimit?: number;
   /** Extra allowed origins, e.g. http://localhost:5173 for a non-prod preview. */
   extraOrigins: string[];
@@ -38,7 +38,7 @@ export class DaStack extends Stack {
     super(scope, id, props);
     const c = props.config;
     if (!Number.isInteger(c.dailyLimit) || c.dailyLimit < 3 || c.dailyLimit > 5) throw new Error("dailyLimit must be 3–5");
-    const modelDailyLimit = c.modelDailyLimit ?? c.dailyLimit * 10;
+    const modelDailyLimit = c.modelDailyLimit ?? 100;
     if (!Number.isInteger(modelDailyLimit) || modelDailyLimit < 1 || modelDailyLimit > 1000) throw new Error("modelDailyLimit must be 1–1000");
 
     /* ---------- frontend hosting (Amplify, manual deploys; no repo connection, no auto-publish) ---------- */

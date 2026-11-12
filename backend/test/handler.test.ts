@@ -55,14 +55,14 @@ describe("H2: deleted users and re-sign-up", () => {
   };
   const Q = { question: "Chi era Galileo?" };
 
-  it("the same (still signature-valid) JWT is rejected on every route after delete", async () => {
+  it("the same (still signature-valid) JWT is rejected on every route after delete, with 403 identity_unavailable", async () => {
     const { call } = setup();
     await call(ev("POST /consent", { accepted: true }, CLAIMS));
     for (let i = 0; i < 5; i++) expect((await call(ev("POST /exercise", Q, CLAIMS))).status).toBe(200);
     expect((await call(ev("POST /exercise", Q, CLAIMS))).status).toBe(429);
     expect(await call(ev("DELETE /account", undefined, CLAIMS))).toMatchObject({ status: 200 });
     for (const r of ["GET /me", "POST /consent", "POST /exercise", "POST /contest", "POST /insist", "POST /review", "DELETE /account"])
-      expect((await call(ev(r, r === "POST /consent" ? { accepted: true } : Q, CLAIMS))).status).toBe(401);
+      expect(await call(ev(r, r === "POST /consent" ? { accepted: true } : Q, CLAIMS))).toMatchObject({ status: 403, body: { error: "identity_unavailable" } });
   });
   it("the same Google identity does not get a fresh cap the same Rome day (new Cognito sub)", async () => {
     const { call, identity } = setup();
@@ -76,12 +76,12 @@ describe("H2: deleted users and re-sign-up", () => {
     await call(ev("POST /consent", { accepted: true }, NEW));
     expect(await call(ev("POST /exercise", Q, NEW))).toMatchObject({ status: 429, body: { error: "quota_exhausted" } });
     // and the old JWT does not work against the new user either
-    expect((await call(ev("GET /me", undefined, CLAIMS))).status).toBe(401);
+    expect(await call(ev("GET /me", undefined, CLAIMS))).toMatchObject({ status: 403, body: { error: "identity_unavailable" } });
   });
   it("fails closed when the Google subject cannot be determined", async () => {
     const { call, identity } = setup();
     identity.users.set("Google_123", { sub: "sub-123", googleId: "" });
-    expect((await call(ev("GET /me", undefined, CLAIMS))).status).toBe(401);
+    expect(await call(ev("GET /me", undefined, CLAIMS))).toMatchObject({ status: 403, body: { error: "identity_unavailable" } });
   });
 });
 
@@ -104,6 +104,48 @@ describe("Cognito identity adapter", () => {
     await id.signOut("Google_1"); await id.remove("Google_1");
     expect(m.commandCalls(AdminUserGlobalSignOutCommand)[0]!.args[0].input).toEqual({ UserPoolId: "pool", Username: "Google_1" });
     expect(m.commandCalls(AdminDeleteUserCommand)).toHaveLength(1);
+    m.restore();
+  });
+});
+
+describe("R1: 401 only for a missing/invalid token, 403 identity_unavailable for a valid JWT without a usable identity", () => {
+  const run = async (lookup: () => Promise<unknown>, claims: Record<string, unknown> | null = CLAIMS) => {
+    const ctx = makeService();
+    ctx.identity.lookup = lookup as typeof ctx.identity.lookup;
+    const r = (await createHandler(() => ctx.deps, "client-1")(ev("GET /me", undefined, claims ?? undefined))) as APIGatewayProxyStructuredResultV2;
+    return { status: r.statusCode, body: JSON.parse(r.body as string) };
+  };
+  const ok = async () => ({ sub: "sub-123", googleId: GOOGLE_ID });
+  it("401 without a JWT or with unusable claims (and Cognito is not even asked)", async () => {
+    let asked = 0;
+    const lookup = async () => { asked++; return ok(); };
+    expect(await run(lookup, null)).toMatchObject({ status: 401, body: { error: "unauthorized" } });
+    expect(await run(lookup, { ...CLAIMS, token_use: "access" })).toMatchObject({ status: 401 });
+    expect(await run(lookup, { ...CLAIMS, aud: "someone-else" })).toMatchObject({ status: 401 });
+    expect(await run(lookup, { sub: "sub-123" })).toMatchObject({ status: 401 });
+    expect(asked).toBe(0);
+  });
+  it("403 identity_unavailable: user missing or disabled (lookup null), sub mismatch, no Google id", async () => {
+    for (const lookup of [async () => null, async () => ({ sub: "other-sub", googleId: GOOGLE_ID }), async () => ({ sub: "sub-123", googleId: "" })])
+      expect(await run(lookup)).toEqual({ status: 403, body: { error: "identity_unavailable" } });
+  });
+  it("a Cognito error still fails closed, as a 500 (transient), not 401", async () => {
+    expect(await run(async () => { throw new Error("TooManyRequestsException"); })).toEqual({ status: 500, body: { error: "internal" } });
+  });
+  it("200 for a valid JWT with a usable Google identity", async () => {
+    expect((await run(ok)).status).toBe(200);
+  });
+  it("disabled and non-Google Cognito users map to 403 through the real adapter", async () => {
+    const { mockClient } = await import("aws-sdk-client-mock");
+    const { CognitoIdentityProviderClient, AdminGetUserCommand } = await import("@aws-sdk/client-cognito-identity-provider");
+    const { cognitoIdentity } = await import("../src/handler.js");
+    const m = mockClient(CognitoIdentityProviderClient);
+    const id = cognitoIdentity(new CognitoIdentityProviderClient({ region: "eu-west-1" }), "pool");
+    m.on(AdminGetUserCommand).resolves({ Enabled: false, UserAttributes: [{ Name: "sub", Value: "sub-123" }] });
+    expect(await run(() => id.lookup("Google_123"))).toMatchObject({ status: 403, body: { error: "identity_unavailable" } });
+    m.on(AdminGetUserCommand).resolves({ Enabled: true, UserAttributes: [{ Name: "sub", Value: "sub-123" },
+      { Name: "identities", Value: JSON.stringify([{ userId: "x", providerName: "SignInWithApple" }]) }] });
+    expect(await run(() => id.lookup("Google_123"))).toMatchObject({ status: 403, body: { error: "identity_unavailable" } });
     m.restore();
   });
 });

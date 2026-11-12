@@ -68,6 +68,7 @@ const scriptedFetch = (async (_url: string, init: RequestInit) => {
 const codes = new Map<string, { challenge: string; redirect: string; sub: string }>();
 const issued = new Map<string, Record<string, unknown>>();
 const deletedUsers: string[] = [];
+let authorizeCalls = 0;
 /** Fake Cognito directory (username -> user); the Google subject stands in for identities[].userId. */
 const users = new Map<string, { sub: string; googleId: string }>();
 function idToken(sub: string) {
@@ -104,6 +105,7 @@ createServer(async (req, res) => {
     const p = url.searchParams;
     if (p.get("identity_provider") !== "Google" || p.get("client_id") !== CLIENT_ID || p.get("code_challenge_method") !== "S256") return send(400, { error: "bad_authorize" });
     const code = randomUUID();
+    authorizeCalls++;
     codes.set(code, { challenge: p.get("code_challenge")!, redirect: p.get("redirect_uri")!, sub: `e2e-${randomUUID()}` });
     res.writeHead(302, { location: `${p.get("redirect_uri")}?code=${code}&state=${encodeURIComponent(p.get("state")!)}` }); return res.end();
   }
@@ -117,7 +119,14 @@ createServer(async (req, res) => {
   if (url.pathname === "/cognito/logout") {
     res.writeHead(302, { location: url.searchParams.get("logout_uri") ?? "/" }); return res.end();
   }
-  if (url.pathname === "/__e2e/state") return send(200, { deletedUsers, counts: Object.fromEntries(store.counts), consent: [...store.consent.keys()], modelAuth: [...new Set(seenModelAuth)] });
+  // Simulates a Cognito user with no usable Google identity (e.g. providerName not "Google").
+  if (url.pathname === "/__e2e/unlink-google" && req.method === "POST") {
+    const { token } = JSON.parse(await body(req) || "{}") as { token?: string };
+    const u = users.get(String(issued.get(token ?? "")?.["cognito:username"]));
+    if (!u) return send(404, {});
+    u.googleId = ""; return send(200, {});
+  }
+  if (url.pathname === "/__e2e/state") return send(200, { authorizeCalls, deletedUsers, counts: Object.fromEntries(store.counts), consent: [...store.consent.keys()], modelAuth: [...new Set(seenModelAuth)] });
   if (url.pathname.startsWith("/api/")) {
     // Stand-in for API Gateway's Cognito JWT authorizer: only tokens this fake Cognito issued are accepted.
     const auth = req.headers.authorization?.replace(/^Bearer /, "") ?? "";

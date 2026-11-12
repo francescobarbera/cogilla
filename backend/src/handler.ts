@@ -63,8 +63,10 @@ export function createHandler(deps: () => Promise<Deps> | Deps, expectedClientId
       service ??= new Service(d);
       // Fail closed: the user must still exist in Cognito with the same sub (a deleted user's JWT stays
       // signature-valid until it expires) and must have a Google identity to key the daily caps on.
+      // The JWT itself is valid here, so this is 403 identity_unavailable, not 401: signing in again
+      // would not help, and the frontend must not loop through Cognito. A Cognito error is a 500.
       const current = await d.identity.lookup(claimed.username);
-      if (!current || current.sub !== claimed.sub || !current.googleId) return json(401, { error: "unauthorized" });
+      if (!current || current.sub !== claimed.sub || !current.googleId) return json(403, { error: "identity_unavailable" });
       const user: User = { ...claimed, owner: ownerKey(current.googleId) };
       return json(200, await route(service, user, body));
     } catch (e) {
@@ -103,7 +105,7 @@ function productionDeps(): Deps {
   return {
     store: new DynamoUserStore(env.TABLE_NAME ?? ""),
     dailyLimit: dailyLimitFromEnv(env.DAILY_LIMIT),
-    modelDailyLimit: modelDailyLimitFromEnv(env.MODEL_DAILY_LIMIT, dailyLimitFromEnv(env.DAILY_LIMIT)),
+    modelDailyLimit: modelDailyLimitFromEnv(env.MODEL_DAILY_LIMIT),
     llm: new OpenRouterClient({ model: env.OPENROUTER_MODEL ?? "", apiKey: () => secret(env.OPENROUTER_SECRET_ARN, env.OPENROUTER_SECRET_FIELD || undefined) }),
     // A failed load is not kept: the next request fetches the secret again.
     tokenKey: () => (key ??= secret(env.TOKEN_SECRET_ARN).then(deriveKey).catch((e: unknown) => { key = undefined; throw e; })),

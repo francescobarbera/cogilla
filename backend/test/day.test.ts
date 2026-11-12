@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nextRomeMidnight, romeDay } from "../src/day.js";
-import { dailyLimitFromEnv } from "../src/config.js";
+import { dailyLimitFromEnv, modelDailyLimitFromEnv } from "../src/config.js";
 
 describe("Europe/Rome day boundary", () => {
   it("uses the Rome calendar day, not UTC", () => {
@@ -17,6 +17,16 @@ describe("Europe/Rome day boundary", () => {
     expect(nextRomeMidnight(new Date("2026-03-29T12:00:00Z")).toISOString()).toBe("2026-03-29T22:00:00.000Z");
     // 25 October 2026: clocks go back
     expect(nextRomeMidnight(new Date("2026-10-25T12:00:00Z")).toISOString()).toBe("2026-10-25T23:00:00.000Z");
+  });
+});
+
+describe("MODEL_DAILY_LIMIT", () => {
+  it("defaults to 100 (not tied to DAILY_LIMIT) and accepts 1–1000", () => {
+    expect(modelDailyLimitFromEnv(undefined)).toBe(100);
+    expect(modelDailyLimitFromEnv("abc")).toBe(100);
+    expect(modelDailyLimitFromEnv("0")).toBe(100);
+    expect(modelDailyLimitFromEnv("1001")).toBe(100);
+    expect(modelDailyLimitFromEnv("30")).toBe(30);
   });
 });
 

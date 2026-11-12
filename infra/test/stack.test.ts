@@ -47,7 +47,7 @@ describe("DaStack", () => {
 
   it("passes model id and limit as env, and secrets only as ARNs", () => {
     t.hasResourceProperties("AWS::Lambda::Function", {
-      Environment: { Variables: Match.objectLike({ OPENROUTER_MODEL: "vendor/model", DAILY_LIMIT: "5", MODEL_DAILY_LIMIT: "50", OPENROUTER_SECRET_ARN: Match.anyValue(), TOKEN_SECRET_ARN: Match.anyValue() }) }
+      Environment: { Variables: Match.objectLike({ OPENROUTER_MODEL: "vendor/model", DAILY_LIMIT: "5", MODEL_DAILY_LIMIT: "100", OPENROUTER_SECRET_ARN: Match.anyValue(), TOKEN_SECRET_ARN: Match.anyValue() }) }
     });
     expect(json).not.toMatch(/OPENROUTER_API_KEY|sk-or-/);
     // Google client secret is a CloudFormation dynamic reference, not a literal
@@ -84,6 +84,8 @@ describe("DaStack", () => {
     const { t: t2 } = synth({ modelDailyLimit: 30 });
     t2.hasResourceProperties("AWS::Lambda::Function", { Environment: { Variables: Match.objectLike({ MODEL_DAILY_LIMIT: "30" }) } });
     expect(() => synth({ modelDailyLimit: 0 })).toThrow();
+    // the default is 100 regardless of dailyLimit
+    synth({ dailyLimit: 3 }).t.hasResourceProperties("AWS::Lambda::Function", { Environment: { Variables: Match.objectLike({ MODEL_DAILY_LIMIT: "100" }) } });
   });
 
   it("rejects a daily limit outside 3–5", () => {

@@ -13,7 +13,7 @@ const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", 
 const ic = (n: string, label?: string) => `<svg class="icon" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}><use href="#i-${n}"/></svg>`;
 const PH = [1, 2, 3, 4, 5].map(n => T("ask.placeholder." + n));
 
-type Screen = "landing" | "consent" | "ask" | "answer" | "review" | "privacy";
+type Screen = "landing" | "consent" | "ask" | "answer" | "review" | "privacy" | "blocked";
 type AskStatus = "idle" | "empty" | "loading" | "rephrase" | "refused" | "error" | "none" | "limit";
 type MarkState = "draft" | "pending" | "defended" | "insisting" | "conceded" | "closed" | "gaveup";
 interface Round { user: string; ai: string; verdict: "concede" | "defend" }
@@ -30,19 +30,29 @@ export interface State {
   marks: Record<number, Mark>; contestHint: boolean; thinking: boolean; actionError: false | "error" | "limit";
   review: Review | null; reviewStatus: "idle" | "loading" | "error";
   menu: boolean; dialog: "delete" | null; deleting: boolean; toast: string | null; prev: Screen; focus: string | null;
+  /** Why the "blocked" screen is shown: 403 identity_unavailable, or a 401 right after a sign-in redirect. */
+  blocked: "identity" | "session" | null;
 }
 
-export interface AppDeps { root: HTMLElement; live: HTMLElement; api: Api; auth: Auth; config: AppConfig; reduceMotion?: boolean }
+export interface AppDeps {
+  root: HTMLElement; live: HTMLElement; api: Api; auth: Auth; config: AppConfig; reduceMotion?: boolean;
+  /** Holds the once-per-session re-login guard (defaults to sessionStorage). */
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+}
+
+/** Set before an automatic sign-in redirect on 401; cleared once /me succeeds. */
+const REAUTH_KEY = "da.reauth";
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]!.toUpperCase()).join("") || "?";
 
 export function createApp(d: AppDeps) {
   const { root: app, live, api, auth, config } = d;
+  const storage = d.storage ?? sessionStorage;
   const reduce = d.reduceMotion ?? (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const fresh = (): State => ({
     screen: "landing", logged: false, user: null, quota: { left: 0, max: config.dailyLimit, resetAt: "" }, consentChecked: false, consentErr: false, consentBusy: false, consentSaveErr: false, loadError: false, askErrorUnknown: false, deleteErr: false,
     askText: "", askStatus: "idle", question: "", sentences: [], token: "", marks: {}, contestHint: false, thinking: false, actionError: false,
-    review: null, reviewStatus: "idle", menu: false, dialog: null, deleting: false, toast: null, prev: "ask", focus: null
+    review: null, reviewStatus: "idle", menu: false, dialog: null, deleting: false, toast: null, prev: "ask", focus: null, blocked: null
   });
   let S = fresh();
   const mk = (text: string): Mark => ({ text, rounds: [], state: "draft", err: false, insistText: "" });
@@ -180,6 +190,19 @@ export function createApp(d: AppDeps) {
 </main>${dialog()}`;
     },
 
+    blocked: () => {
+      const session = S.blocked === "session";
+      return `
+<main id="main" class="wrap view" tabindex="-1">
+  <div class="card consent" role="alert">
+    <span class="logo" aria-hidden="true">${T("app.short")}</span>
+    <h1 class="consent-title">${session ? T("session.error.title") : T("identity.title")}</h1>
+    <p>${session ? T("session.error.body") : T("identity.body")}</p>
+    <button class="btn btn-primary btn-block" type="button" data-act="logout">${T("blocked.logout")}</button>
+  </div>
+</main>`;
+    },
+
     review: () => {
       if (S.reviewStatus !== "idle" || !S.review) return `${header()}
 <main id="main" class="wrap view review" tabindex="-1">
@@ -308,8 +331,25 @@ export function createApp(d: AppDeps) {
     S.logged = true;
     S.user = { name: s.name, givenName: s.givenName, email: s.email, initials: initials(s.name || s.email) };
   }
-  function expired() { void auth.login(); }
-  const isAuthError = (e: unknown) => e instanceof ApiError && e.status === 401;
+  /**
+   * Handles auth failures from any API call; returns true when handled.
+   * 401 (no/invalid token): sign in again, but at most once per session before /me succeeds, so a
+   * persistent 401 shows an error instead of bouncing through Cognito forever.
+   * 403 identity_unavailable (valid token, unusable account): signing in again would not help, so
+   * never call login; show an error whose only way out is signing out.
+   */
+  function authFailure(e: unknown): boolean {
+    if (!(e instanceof ApiError)) return false;
+    if (e.status === 403 && e.code === "identity_unavailable") block("identity");
+    else if (e.status !== 401) return false;
+    else if (storage.getItem(REAUTH_KEY)) block("session");
+    else { storage.setItem(REAUTH_KEY, "1"); void auth.login(); }
+    return true;
+  }
+  function block(reason: "identity" | "session") {
+    go({ screen: "blocked", blocked: reason, menu: false, dialog: null, deleting: false, toast: null, focus: "#main" });
+    say(T(reason === "session" ? "session.error.title" : "identity.title"));
+  }
 
   async function start() {
     const flash = auth.takeFlash();
@@ -329,13 +369,14 @@ export function createApp(d: AppDeps) {
   async function loadMe(anchor: string | null = null, consentJustSaved = false) {
     try {
       const me = await api.me();
+      storage.removeItem(REAUTH_KEY);
       S.quota = me.quota;
       S.loadError = false;
       S.prev = me.consented || consentJustSaved ? "ask" : "consent";
       if (anchor) return go({ screen: "privacy", focus: "#" + anchor });
       return go({ screen: S.prev, askStatus: "idle", focus: S.prev === "ask" ? "#q" : "#main" });
     } catch (e) {
-      if (isAuthError(e)) return expired();
+      if (authFailure(e)) return;
       return go({ screen: "ask", loadError: true, askStatus: "idle", focus: "#q-notice button" });
     }
   }
@@ -348,7 +389,7 @@ export function createApp(d: AppDeps) {
     try {
       await api.consent();
     } catch (e) {
-      if (isAuthError(e)) return expired();
+      if (authFailure(e)) return;
       return go({ consentBusy: false, consentSaveErr: true, focus: "#consent-save-err" });
     }
     go({ consentErr: false, consentBusy: false, toast: null });
@@ -366,7 +407,7 @@ export function createApp(d: AppDeps) {
       if (out.status !== "ok") return go({ askStatus: out.status, focus: "#q" });
       return go({ screen: "answer", askStatus: "idle", question: v, sentences: out.sentences, token: out.token, marks: {}, contestHint: false, actionError: false, review: null, focus: "#main" });
     } catch (e) {
-      if (isAuthError(e)) return expired();
+      if (authFailure(e)) return;
       const q = (e as ApiError).body?.quota as Quota | undefined;
       if (q) S.quota = q;
       if (e instanceof ApiError && e.code === "model_limit") return go({ askStatus: q ? "limit" : "error", askErrorUnknown: !q, focus: "#q-notice" });
@@ -404,7 +445,7 @@ export function createApp(d: AppDeps) {
       say(out.replies.map(r => T(r.concede ? "defence.conceded" : "defence.defends")).join(", "));
     } catch (e) {
       drafts.forEach(([, m]) => (m.state = "draft"));
-      if (isAuthError(e)) return expired();
+      if (authFailure(e)) return;
       lastAction = contest;
       go({ thinking: false, actionError: actionFailure(e) });
     }
@@ -431,7 +472,7 @@ export function createApp(d: AppDeps) {
       say(T(out.reply.concede ? "defence.conceded" : "defence.closed"));
     } catch (e) {
       m.state = "insisting"; m.insistText = text;
-      if (isAuthError(e)) return expired();
+      if (authFailure(e)) return;
       lastAction = () => sendInsist(id);
       go({ thinking: false, actionError: actionFailure(e) });
     }
@@ -443,7 +484,7 @@ export function createApp(d: AppDeps) {
       const r = await api.review(S.token);
       go({ review: r, reviewStatus: "idle", focus: "#main" });
     } catch (e) {
-      if (isAuthError(e)) return expired();
+      if (authFailure(e)) return;
       go({ reviewStatus: "error" });
     }
   }
@@ -454,7 +495,7 @@ export function createApp(d: AppDeps) {
       await api.deleteAccount();
       auth.logout("deleted");
     } catch (e) {
-      if (isAuthError(e)) return expired();
+      if (authFailure(e)) return;
       go({ deleting: false, deleteErr: true, focus: "[data-act=confirm-delete]" });
     }
   }
@@ -479,11 +520,11 @@ export function createApp(d: AppDeps) {
     const a = el.dataset.act, id = Number(el.dataset.id);
     switch (a) {
       case "home": return go({ screen: S.logged ? "ask" : "landing", menu: false, askStatus: "idle", focus: "#main" });
-      case "google": void auth.login(); return;
+      case "google": storage.removeItem(REAUTH_KEY); void auth.login(); return;
       case "menu": S.menu = !S.menu; S.focus = S.menu ? "#account-menu a" : ".avatar"; return render();
       case "privacy": history.replaceState(null, "", el.dataset.anchor ? "#termini" : "#privacy"); return openPrivacy(el.dataset.anchor);
       case "back": history.replaceState(null, "", location.pathname); return go({ screen: S.prev, focus: "#main" });
-      case "logout": return auth.logout("loggedOut");
+      case "logout": storage.removeItem(REAUTH_KEY); return auth.logout("loggedOut");
       case "ask-delete": return go({ menu: false, dialog: "delete", deleteErr: false });
       case "cancel-delete": (document.getElementById("del") as HTMLDialogElement | null)?.close?.(); return go({ dialog: null, focus: ".avatar" });
       case "confirm-delete": void confirmDelete(); return;
