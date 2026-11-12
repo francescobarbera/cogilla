@@ -2,6 +2,8 @@
   "app.name": "Deficienza Artificiale",
   "app.short": "D.A.",
   "app.tagline": "L’AI che sbaglia apposta. Tu la smascheri.",
+  "landing.headline.1": "L’AI che sbaglia apposta.",
+  "landing.headline.2": "Tu la smascheri.",
   "landing.lead": "Fai una domanda. La D.A. risponde sicura di sé, ma con qualche errore nascosto. Trovali.",
   "landing.demo.sentence": "Galileo scrisse il Sidereus Nuncius in italiano.",
   "landing.demo.label": "Dubbio",

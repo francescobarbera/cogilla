@@ -90,14 +90,14 @@ export function createApp(d: AppDeps) {
     landing: () => `
 <main id="main" class="wrap view" tabindex="-1">
   <section class="hero">
-    <span class="logo logo--lg" aria-hidden="true">${T("app.short")}</span>
-    <h1>${T("app.name")}</h1>
-    <p class="tagline">${T("app.tagline")}</p>
+    <div class="l-top"><span class="logo logo--lg stamp-in" aria-hidden="true">${T("app.short")}</span><p class="l-name">${T("app.name")}</p></div>
+    <h1>${T("landing.headline.1")} <span class="r">${T("landing.headline.2")}</span></h1>
     <p class="lead">${T("landing.lead")}</p>
   </section>
   <figure class="demo" aria-hidden="true">
-    <p class="sentence"><span class="demo-mark">${T("landing.demo.sentence")}</span></p>
-    <p class="note">✎ ${T("landing.demo.objection")}</p>
+    <span class="margin-tag">${ic("x")}<span class="mark-t">${T("landing.demo.label")}</span></span>
+    <p class="sentence">${T("landing.demo.sentence")}</p>
+    <p class="note">${T("landing.demo.objection")}</p>
   </figure>
   <div class="cta">
     <button class="btn btn-google" type="button" data-act="google">${google}${T("landing.google")}</button>
@@ -208,7 +208,7 @@ export function createApp(d: AppDeps) {
 <main id="main" class="wrap view review" tabindex="-1">
   ${steps("review")}
   <h1>${T("review.title")}</h1>
-  <p class="hint">«${esc(S.question)}»</p>
+  <p class="r-q">«${esc(S.question)}»</p>
   ${S.reviewStatus === "error" ? errorNotice("review.error", "retry-review") : `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("answer.thinking")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i></div></div>`}
 </main>${dialog()}`;
       const r = S.review;
@@ -236,10 +236,10 @@ export function createApp(d: AppDeps) {
 <main id="main" class="wrap view review" tabindex="-1">
   ${steps("review")}
   <h1>${T("review.title")}</h1>
-  <p class="hint">«${esc(S.question)}»</p>
+  <p class="r-q">«${esc(S.question)}»</p>
   <div class="score">
-    <div class="good"><p class="big">${ic("check")}${fmtNumber(r.found)}/${r.total}</p><p class="lbl">${T("review.found")}</p></div>
-    <div class="fa"><p class="big">${ic("circle")}${fa}</p><p class="lbl">${faLbl}</p></div>
+    <div class="good"><p class="big">${fmtNumber(r.found)}<small>/${r.total}</small></p><p class="lbl">${T("review.found")}</p></div>
+    <div class="fa"><p class="lbl">${faLbl}</p></div>
   </div>
   ${r.halves ? `<p class="hint half-note">½ ${T("review.halfNote")}</p>` : ""}
   <ul class="r-list">${items.join("")}</ul>
@@ -279,14 +279,14 @@ export function createApp(d: AppDeps) {
 
   function sentenceItem(text: string, id: number) {
     const m = S.marks[id], on = !!m;
-    const label = on ? `<span class="mark">${ic("pencil")}${T("answer.marked")}</span>` : "";
-    if (isLocked()) return `<li><p class="s-static ${on ? "is-marked" : ""}">${esc(text)}${label}</p>${m ? thread(id, m) : ""}</li>`;
+    const label = on ? `<span class="mark margin-tag">${ic("x")}<span class="mark-t">${T("answer.marked")}</span></span>` : "";
+    if (isLocked()) return `<li><p class="s-static ${on ? "is-marked" : ""}"><span class="s-txt">${esc(text)}</span>${label}</p>${m ? thread(id, m) : ""}</li>`;
     const below = m ? `<div class="objection" id="obj-${id}">
       <label for="t-${id}">${T("answer.objection.label")}</label>
       <textarea id="t-${id}" data-obj="${id}" rows="2" maxlength="280" placeholder="${T("answer.objection.placeholder")}" ${m.err ? `aria-describedby="e-${id}" aria-invalid="true"` : ""}>${esc(m.text)}</textarea>
       ${m.err ? `<p class="err" id="e-${id}">${ic("alert")}${T("answer.objection.empty")}</p>` : ""}
 </div>` : "";
-    return `<li><button type="button" class="s-btn" data-s="${id}" aria-pressed="${on}" ${on ? `aria-controls="obj-${id}"` : ""}>${esc(text)}${label}</button>${below}</li>`;
+    return `<li><button type="button" class="s-btn" data-s="${id}" aria-pressed="${on}" ${on ? `aria-controls="obj-${id}"` : ""}><span class="s-txt">${esc(text)}</span>${label}</button>${below}</li>`;
   }
 
   function thread(id: number, m: Mark) {

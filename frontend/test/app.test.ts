@@ -67,8 +67,10 @@ describe("landing and account", () => {
   it("logged out: name, tagline and a single Google action, no email/password", async () => {
     const { app, auth } = setup({ logged: false });
     await app.start();
-    expect($("h1")!.textContent).toBe("Deficienza Artificiale");
-    expect(text()).toContain("L’AI che sbaglia apposta. Tu la smascheri.");
+    // Insufficienza: the tagline is the two-line H1 (second line in red), the name sits next to the stamp
+    expect($("h1")!.textContent).toBe("L’AI che sbaglia apposta. Tu la smascheri.");
+    expect($("h1 .r")!.textContent).toBe("Tu la smascheri.");
+    expect($(".l-name")!.textContent).toBe("Deficienza Artificiale");
     expect($$("button").map(b => b.textContent!.trim())).toEqual(["Continua con Google"]);
     expect($$("input")).toHaveLength(0);
     $("[data-act=google]")!.click();
@@ -477,7 +479,8 @@ describe("copy review 12/11/2026: singular keys, insist empty error, short no-ch
       "review.reasonOther": "Frase scelta bene, motivo sbagliato",
       "review.halfNote": "Frase scelta bene ma motivo sbagliato: vale mezzo."
     });
-    expect(Object.keys(it_)).toHaveLength(160);
+    // 160 approved keys + the two landing headline keys (#4)
+    expect(Object.keys(it_)).toHaveLength(162);
   });
   it("header aria uses the singular at 1 domanda left and the plural otherwise", async () => {
     await setup({ left: 1 }).app.start();
@@ -505,5 +508,41 @@ describe("copy review 12/11/2026: singular keys, insist empty error, short no-ch
     expect($("#ie-1")!.textContent!.trim()).toBe(it_["defence.insist.empty"]);
     expect(text()).not.toContain(it_["answer.objection.empty"]);
     expect(api.insist).not.toHaveBeenCalled();
+  });
+});
+
+describe("Insufficienza visual identity (#4)", () => {
+  it("the landing headline keys are the approved tagline split in two, with no new wording", () => {
+    expect(it_["landing.headline.1"]).toBe("L’AI che sbaglia apposta.");
+    expect(it_["landing.headline.2"]).toBe("Tu la smascheri.");
+    expect(`${it_["landing.headline.1"]} ${it_["landing.headline.2"]}`).toBe(it_["app.tagline"]);
+    expect(it_["app.tagline"]).toBe("L’AI che sbaglia apposta. Tu la smascheri.");
+  });
+  it("fonts are self-hosted (Anton, Source Serif 4, Archivo) with no CDN and no old v1.2 faces", () => {
+    const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
+    const faces = [...css.matchAll(/@font-face\{font-family:"([^"]+)";src:url\(([^)]+)\)/g)].map(m => [m[1]!, m[2]!] as const);
+    expect(new Set(faces.map(f => f[0]))).toEqual(new Set(["Anton", "Source Serif 4", "Archivo"]));
+    expect(faces).toHaveLength(7);
+    for (const [, url] of faces) {
+      expect(url).toMatch(/^fonts\/[a-z0-9-]+\.woff2$/);
+      expect(() => readFileSync(join(process.cwd(), "src", url))).not.toThrow();
+    }
+    expect(css).not.toMatch(/https?:\/\//);
+    expect(css).not.toMatch(/Bricolage|Literata|--marker|navy/i);
+  });
+  it("marked sentences carry a margin tag with text, not colour alone", async () => {
+    await toAnswer();
+    $("[data-s='2']")!.click();
+    const btn = $("[data-s='2']")!;
+    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    expect(btn.querySelector(".s-txt")!.textContent).toBe(SENTENCES[2]);
+    expect(btn.querySelector(".mark.margin-tag .mark-t")!.textContent).toBe(it_["answer.marked"]);
+  });
+  it("the review score is the grade stamp: found and total, still read as one value", async () => {
+    await toAnswer();
+    $("[data-act=review]")!.click(); await flush();
+    expect($(".score .good .big")!.textContent).toBe("1,5/3");
+    expect($(".score .good .big small")!.textContent).toBe("/3");
+    expect($(".r-q")!.textContent).toBe("«Come ha fatto Galileo?»");
   });
 });
