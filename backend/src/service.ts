@@ -61,25 +61,46 @@ export class Service {
     const used = await this.d.store.reserve(u.sub, day, this.d.dailyLimit);
     if (used === null) throw new ApiError(429, "quota_exhausted", { quota: this.quotaFrom(this.d.dailyLimit, at) });
 
+    // Everything after the reservation runs inside one refund guard: a model failure, an invalid
+    // answer, a refused/non-factual question, or any other failure (e.g. loading the token key)
+    // gives the domanda back.
+    let key: Buffer;
     let result;
     try {
+      key = await this.d.tokenKey();
       result = parseGenerated(await this.d.llm.json(generateMessages(question)));
     } catch (e) {
-      await this.d.store.refund(u.sub, day);
-      logEvent(e instanceof LlmError && e.code.startsWith("invalid") ? "llm_invalid_output" : "llm_failed", e instanceof LlmError ? e.code : "unknown");
-      throw new ApiError(502, "generation_failed", { quota: this.quotaFrom(used - 1, at) });
+      const fromModel = e instanceof LlmError;
+      logEvent(fromModel ? (e.code.startsWith("invalid") ? "llm_invalid_output" : "llm_failed") : "generate_failed", fromModel ? e.code : (e as { name?: string }).name);
+      throw await this.refunded(u, day, at, used, fromModel ? 502 : 500);
     }
     if (result.status !== "ok") {
       await this.d.store.refund(u.sub, day);
       return { status: result.status, quota: this.quotaFrom(used - 1, at) };
     }
     const ex: Exercise = { id: randomUUID(), question, sentences: result.sentences, errors: result.errors, tip: result.tip, contested: {} };
-    return {
-      status: "ok" as const,
-      sentences: ex.sentences,
-      token: seal(await this.d.tokenKey(), PURPOSE, u.sub, ex, TOKEN_TTL_SECONDS, at.getTime()),
-      quota: this.quotaFrom(used, at)
-    };
+    let token: string;
+    try {
+      token = seal(key, PURPOSE, u.sub, ex, TOKEN_TTL_SECONDS, at.getTime());
+    } catch (e) {
+      logEvent("generate_failed", (e as { name?: string }).name);
+      throw await this.refunded(u, day, at, used, 500);
+    }
+    return { status: "ok" as const, sentences: ex.sentences, token, quota: this.quotaFrom(used, at) };
+  }
+
+  /**
+   * Refunds a reserved domanda and returns the error to throw. The quota is included only when
+   * the refund succeeded, so the UI never claims "non scalata" when that is not true.
+   */
+  private async refunded(u: User, day: string, at: Date, used: number, status: number): Promise<ApiError> {
+    try {
+      await this.d.store.refund(u.sub, day);
+    } catch (e) {
+      logEvent("quota_error", (e as { name?: string }).name);
+      return new ApiError(500, "generation_failed_unrefunded");
+    }
+    return new ApiError(status, "generation_failed", { quota: this.quotaFrom(used - 1, at) });
   }
 
   private async open(u: User, token: unknown): Promise<Exercise> {

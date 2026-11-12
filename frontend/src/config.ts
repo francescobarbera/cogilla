@@ -6,7 +6,12 @@ export interface AppConfig {
   redirectUri: string;
   privacyModel: string;
   contactEmail: string;
+  /** Daily cap shown before the API reports it (e.g. on the landing). Set from the stack's dailyLimit. */
+  dailyLimit: number;
 }
+
+/** Same default as the backend (DAILY_LIMIT); the deployed value always comes from VITE_DAILY_LIMIT. */
+export const DEFAULT_DAILY_LIMIT = 5;
 
 export function readConfig(env: Record<string, string | undefined> = import.meta.env): AppConfig {
   return {
@@ -15,6 +20,7 @@ export function readConfig(env: Record<string, string | undefined> = import.meta
     clientId: env.VITE_COGNITO_CLIENT_ID ?? "",
     redirectUri: env.VITE_REDIRECT_URI || `${location.origin}/`,
     privacyModel: env.VITE_PRIVACY_MODEL ?? "",
-    contactEmail: env.VITE_CONTACT_EMAIL ?? ""
+    contactEmail: env.VITE_CONTACT_EMAIL ?? "",
+    dailyLimit: Number.parseInt(env.VITE_DAILY_LIMIT ?? "", 10) || DEFAULT_DAILY_LIMIT
   };
 }

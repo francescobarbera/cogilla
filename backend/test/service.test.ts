@@ -56,6 +56,24 @@ describe("generate and the daily cap", () => {
     await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502 });
     expect(await store.used(USER.sub, day)).toBe(0);
   });
+  it("a 5xx after the increment that is not from the model (token key) refunds and reports the real quota", async () => {
+    let fail = true;
+    const { service, store } = await ready({ tokenKey: async () => { if (fail) throw new Error("ThrottlingException"); return KEY; } });
+    for (let i = 0; i < 3; i++)
+      await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 500, code: "generation_failed", body: { quota: { left: 5, max: 5 } } });
+    expect(await store.used(USER.sub, day)).toBe(0);
+    fail = false;
+    expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", quota: { left: 4 } });
+    expect(await store.used(USER.sub, day)).toBe(1);
+  });
+  it("never claims 'not charged' when the refund itself fails", async () => {
+    const { service, store, llm } = await ready();
+    llm.fail = new LlmError("http_500");
+    store.refund = async () => { throw new Error("ProvisionedThroughputExceededException"); };
+    const err = await service.generate(USER, { question: QUESTION }).catch(e => e);
+    expect(err).toMatchObject({ status: 500, code: "generation_failed_unrefunded" });
+    expect(err.body.quota).toBeUndefined();
+  });
   it("stops at the server-side cap (configurable) regardless of the client", async () => {
     const { service, llm } = await ready({ dailyLimit: 3 });
     for (let i = 0; i < 3; i++) await service.generate(USER, { question: QUESTION });
@@ -120,7 +138,8 @@ describe("contest, insist and lock", () => {
     const { service, token } = await exercise();
     await expect(service.contest(USER, { objections: [{ sentence: 0, text: "x" }] })).rejects.toMatchObject({ status: 400, code: "invalid_token" });
     await expect(service.contest({ sub: "other", username: "o" }, { token, objections: [{ sentence: 0, text: "x" }] })).rejects.toMatchObject({ code: "invalid_token" });
-    await expect(service.review(USER, { token: token.slice(0, -2) + "AA" })).rejects.toMatchObject({ code: "invalid_token" });
+    const raw = Buffer.from(token.slice(3), "base64url"); raw[20] = raw[20]! ^ 1; // deterministic one-bit flip
+    await expect(service.review(USER, { token: "v1." + raw.toString("base64url") })).rejects.toMatchObject({ code: "invalid_token" });
   });
   it("a client cannot forge a conceded verdict: state lives only in the sealed token", async () => {
     const { service, token } = await exercise();

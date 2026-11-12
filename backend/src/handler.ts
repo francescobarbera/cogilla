@@ -96,7 +96,8 @@ function productionDeps(): Deps {
     store: new DynamoUserStore(env.TABLE_NAME ?? ""),
     dailyLimit: dailyLimitFromEnv(env.DAILY_LIMIT),
     llm: new OpenRouterClient({ model: env.OPENROUTER_MODEL ?? "", apiKey: () => secret(env.OPENROUTER_SECRET_ARN, env.OPENROUTER_SECRET_FIELD || undefined) }),
-    tokenKey: () => (key ??= secret(env.TOKEN_SECRET_ARN).then(deriveKey)),
+    // A failed load is not kept: the next request fetches the secret again.
+    tokenKey: () => (key ??= secret(env.TOKEN_SECRET_ARN).then(deriveKey).catch((e: unknown) => { key = undefined; throw e; })),
     deleteIdentity: async username => {
       try {
         await cognito.send(new AdminDeleteUserCommand({ UserPoolId: env.USER_POOL_ID, Username: username }));

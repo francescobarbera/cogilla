@@ -76,7 +76,7 @@ describe("DaStack", () => {
   it("exposes only public config to the Amplify build", () => {
     const branch = Object.values(t.findResources("AWS::Amplify::Branch"))[0]!;
     const names = (branch.Properties.EnvironmentVariables as { Name: string }[]).map(v => v.Name).sort();
-    expect(names).toEqual(["VITE_API_URL", "VITE_COGNITO_CLIENT_ID", "VITE_COGNITO_DOMAIN", "VITE_CONTACT_EMAIL", "VITE_PRIVACY_MODEL"]);
+    expect(names).toEqual(["VITE_API_URL", "VITE_COGNITO_CLIENT_ID", "VITE_COGNITO_DOMAIN", "VITE_CONTACT_EMAIL", "VITE_DAILY_LIMIT", "VITE_PRIVACY_MODEL"]);
     expect(branch.Properties.EnableAutoBuild).toBe(false);
   });
 

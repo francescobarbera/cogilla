@@ -23,7 +23,7 @@ const dist = path.join(here, "..", "frontend", "dist-e2e");
 
 Object.assign(process.env, {
   VITE_API_URL: `${ORIGIN}/api`, VITE_COGNITO_DOMAIN: `${ORIGIN}/cognito`, VITE_COGNITO_CLIENT_ID: CLIENT_ID,
-  VITE_REDIRECT_URI: `${ORIGIN}/`, VITE_PRIVACY_MODEL: "e2e/model", VITE_CONTACT_EMAIL: "privacy@example.com"
+  VITE_REDIRECT_URI: `${ORIGIN}/`, VITE_PRIVACY_MODEL: "e2e/model", VITE_CONTACT_EMAIL: "privacy@example.com", VITE_DAILY_LIMIT: "5"
 });
 await build({ root: path.join(here, "..", "frontend"), logLevel: "warn", build: { outDir: dist, emptyOutDir: true } });
 

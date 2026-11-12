@@ -10,14 +10,14 @@ import it_ from "../../design/i18n/it.json";
 const quota = (left: number, max = 5) => ({ left, max, resetAt: "2026-11-11T23:00:00.000Z" });
 const SENTENCES = ["Galileo puntò un cannocchiale.", "Ingrandiva mille volte.", "Il libro era in italiano.", "Chiamò le lune Medicee."];
 
-function setup(opts: { logged?: boolean; consented?: boolean; left?: number; flash?: "loggedOut" | "deleted" | null } = {}) {
+function setup(opts: { logged?: boolean; consented?: boolean; left?: number; max?: number; flash?: "loggedOut" | "deleted" | null } = {}) {
   document.body.innerHTML = `<div id="app"></div><div id="live"></div>`;
   const auth: Auth = {
     session: () => opts.logged === false ? null : { idToken: "tok", sub: "s", name: "Francesco Barbera", givenName: "Francesco", email: "f@example.com", exp: 9e9 },
     login: vi.fn(async () => {}), completeLogin: vi.fn(async () => false), logout: vi.fn(), takeFlash: () => opts.flash ?? null
   };
   const api = {
-    me: vi.fn(async () => ({ consented: opts.consented ?? true, quota: quota(opts.left ?? 5) })),
+    me: vi.fn(async () => ({ consented: opts.consented ?? true, quota: quota(opts.left ?? opts.max ?? 5, opts.max ?? 5) })),
     consent: vi.fn(async () => {}),
     generate: vi.fn(async (): Promise<Generated> => ({ status: "ok", sentences: SENTENCES, token: "t1", quota: quota((opts.left ?? 5) - 1) })),
     contest: vi.fn(async (_t: string, objections: { sentence: number; text: string }[]) => ({
@@ -29,7 +29,7 @@ function setup(opts: { logged?: boolean; consented?: boolean; left?: number; fla
     deleteAccount: vi.fn(async () => {})
   } satisfies Api;
   const app = createApp({ root: document.getElementById("app")!, live: document.getElementById("live")!, api, auth, reduceMotion: true,
-    config: { apiUrl: "", cognitoDomain: "", clientId: "", redirectUri: "", privacyModel: "vendor/model-x", contactEmail: "privacy@example.com" } });
+    config: { apiUrl: "", cognitoDomain: "", clientId: "", redirectUri: "", privacyModel: "vendor/model-x", contactEmail: "privacy@example.com", dailyLimit: opts.max ?? 5 } });
   return { app, api, auth };
 }
 
@@ -222,7 +222,9 @@ describe("answer, contest and lock", () => {
     $("[data-s='1']")!.click(); type("#t-1", "Troppo");
     $("[data-act=contest]")!.click(); await flush();
     expect($$(".s-btn")).toHaveLength(4);
-    expect(text()).toContain("Qualcosa è andato storto");
+    expect(text()).toContain("La D.A. non ha risposto");
+    expect(text()).toContain("La tua obiezione non è stata inviata.");
+    expect(text()).not.toContain("La domanda non ti è stata scalata");
     $("[data-act=retry-action]")!.click(); await flush();
     expect(api.contest).toHaveBeenCalledTimes(2);
     expect($$(".s-btn")).toHaveLength(0);
@@ -269,7 +271,7 @@ describe("privacy and i18n", () => {
     expect($("a[href='mailto:privacy@example.com']")).not.toBeNull();
     expect($("#termini")!.textContent).toBe("Termini");
     expect(document.activeElement?.id).toBe("termini");
-    expect(text()).toContain("Il tuo account Google (nome, email, identificativo) e quante domande hai usato oggi.");
+    expect(text()).toContain("Il tuo account Google (nome, email, identificativo), quando hai accettato i termini e quante domande hai usato oggi. Nient’altro.");
   });
   it("every catalogue key used by the screens exists in it.json", () => {
     const src = readFileSync(join(process.cwd(), "src/app.ts"), "utf8");
@@ -279,5 +281,82 @@ describe("privacy and i18n", () => {
     for (const k of keys) expect(it_, k).toHaveProperty([k]);
     for (const p of prefixes) expect(Object.keys(it_).some(k => k.startsWith(p)), p).toBe(true);
     expect(JSON.stringify(it_).toLowerCase()).not.toContain("credit");
+  });
+});
+
+describe("functional review fixes", () => {
+  it("if /me fails at start: error with retry, not 'Domande finite per oggi'", async () => {
+    const { app, api } = setup({ left: 4 });
+    api.me.mockRejectedValueOnce(new ApiError(0, "network"));
+    await app.start();
+    expect(text()).toContain("Non riesco a caricare il tuo account");
+    expect(text()).not.toContain("Domande finite per oggi");
+    expect(($("#q") as HTMLTextAreaElement).disabled).toBe(true);
+    expect(($("#q") as HTMLTextAreaElement).placeholder).not.toBe("Torna dopo mezzanotte");
+    $("[data-act=retry-load]")!.click(); await flush();
+    expect(api.me).toHaveBeenCalledTimes(2);
+    expect(($("#q") as HTMLTextAreaElement).disabled).toBe(false);
+    expect($(".counter")!.textContent).toContain("4 domande su 5 rimaste oggi");
+  });
+  it("if saving consent fails: visible error, and the user can retry", async () => {
+    const { app, api } = setup({ consented: false });
+    await app.start();
+    api.consent.mockRejectedValueOnce(new ApiError(500, "internal"));
+    ($("#consent") as HTMLInputElement).checked = true;
+    submit("consent"); await flush();
+    expect($("#consent-save-err")!.textContent).toContain("Non sono riuscita a salvare la tua scelta. Riprova.");
+    expect($("#consent-save-err")!.getAttribute("role")).toBe("alert");
+    expect(($("[data-form=consent] button[type=submit]") as HTMLButtonElement).disabled).toBe(false);
+    submit("consent"); await flush();
+    expect(api.consent).toHaveBeenCalledTimes(2);
+    expect($("#q")).not.toBeNull();
+  });
+  it("interpolates the real daily limit ({max}) on landing, 0-domande and terms", async () => {
+    let c = setup({ logged: false, max: 3 }); await c.app.start();
+    expect(text()).toContain("Gratis. 3 domande al giorno.");
+    $("[data-anchor=termini]")!.click();
+    expect(text()).toContain("hai 3 domande al giorno.");
+    history.replaceState(null, "", "/");
+    c = setup({ left: 0, max: 4 }); await c.app.start();
+    expect(text()).toContain("Ne hai di nuovo 4 a mezzanotte");
+    expect(document.body.innerHTML).not.toContain("{max}");
+  });
+  it("privacy says we store when the terms were accepted", async () => {
+    const { app } = setup({ logged: false }); await app.start();
+    $("[data-act=privacy]")!.click();
+    expect(text()).toContain("quando hai accettato i termini");
+  });
+  it("a generate failure says 'non scalata' only when the server returned the quota", async () => {
+    const { app, api } = setup({ left: 2 });
+    await app.start();
+    api.generate.mockRejectedValueOnce(new ApiError(500, "generation_failed_unrefunded"));
+    type("#q", "x"); submit("ask"); await flush(); await flush();
+    expect(text()).not.toContain("La domanda non ti è stata scalata");
+    expect(text()).toContain("controlla il contatore");
+    expect(api.me).toHaveBeenCalledTimes(2); // counter refreshed from the server
+    api.generate.mockRejectedValueOnce(new ApiError(500, "generation_failed", { quota: quota(2) }));
+    submit("ask"); await flush();
+    expect(text()).toContain("La domanda non ti è stata scalata");
+  });
+  it("review failure uses its own error copy and retries", async () => {
+    const { api } = await toAnswer();
+    api.review.mockRejectedValueOnce(new ApiError(502, "x"));
+    $("[data-act=review]")!.click(); await flush();
+    expect(text()).toContain("Revisione non disponibile");
+    expect(text()).not.toContain("La domanda non ti è stata scalata");
+    $("[data-act=retry-review]")!.click(); await flush();
+    expect($(".score")).not.toBeNull();
+  });
+  it("delete failure keeps the dialog open with its own error and allows retry", async () => {
+    const { app, api, auth } = setup();
+    await app.start();
+    api.deleteAccount.mockRejectedValueOnce(new ApiError(500, "delete_failed"));
+    $("[data-act=menu]")!.click(); $("[data-act=ask-delete]")!.click();
+    $("[data-act=confirm-delete]")!.click(); await flush();
+    expect($("#del-err")!.textContent).toContain("Non sono riuscita a eliminare l’account.");
+    expect(text()).not.toContain("La domanda non ti è stata scalata");
+    expect(auth.logout).not.toHaveBeenCalled();
+    $("[data-act=confirm-delete]")!.click(); await flush();
+    expect(auth.logout).toHaveBeenCalledWith("deleted");
   });
 });

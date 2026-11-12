@@ -183,7 +183,8 @@ export class DaStack extends Stack {
         { name: "VITE_COGNITO_DOMAIN", value: domain.baseUrl() },
         { name: "VITE_COGNITO_CLIENT_ID", value: client.userPoolClientId },
         { name: "VITE_PRIVACY_MODEL", value: c.openrouterModel },
-        { name: "VITE_CONTACT_EMAIL", value: c.contactEmail }
+        { name: "VITE_CONTACT_EMAIL", value: c.contactEmail },
+        { name: "VITE_DAILY_LIMIT", value: String(c.dailyLimit) }
       ]
     });
 

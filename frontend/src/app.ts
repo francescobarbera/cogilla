@@ -21,7 +21,11 @@ interface Mark { text: string; rounds: Round[]; state: MarkState; err: boolean; 
 
 export interface State {
   screen: Screen; logged: boolean; user: { name: string; givenName: string; email: string; initials: string } | null;
-  quota: Quota; consentChecked: boolean; consentErr: boolean; consentBusy: boolean;
+  quota: Quota; consentChecked: boolean; consentErr: boolean; consentBusy: boolean; consentSaveErr: boolean;
+  /** /me failed: the quota is unknown, so show an error with retry instead of "0 domande". */
+  loadError: boolean;
+  /** The last generate failed without a confirmed refund. */
+  askErrorUnknown: boolean; deleteErr: boolean;
   askText: string; askStatus: AskStatus; question: string; sentences: string[]; token: string;
   marks: Record<number, Mark>; contestHint: boolean; thinking: boolean; actionError: boolean;
   review: Review | null; reviewStatus: "idle" | "loading" | "error";
@@ -36,7 +40,7 @@ export function createApp(d: AppDeps) {
   const { root: app, live, api, auth, config } = d;
   const reduce = d.reduceMotion ?? (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const fresh = (): State => ({
-    screen: "landing", logged: false, user: null, quota: { left: 0, max: 5, resetAt: "" }, consentChecked: false, consentErr: false, consentBusy: false,
+    screen: "landing", logged: false, user: null, quota: { left: 0, max: config.dailyLimit, resetAt: "" }, consentChecked: false, consentErr: false, consentBusy: false, consentSaveErr: false, loadError: false, askErrorUnknown: false, deleteErr: false,
     askText: "", askStatus: "idle", question: "", sentences: [], token: "", marks: {}, contestHint: false, thinking: false, actionError: false,
     review: null, reviewStatus: "idle", menu: false, dialog: null, deleting: false, toast: null, prev: "ask", focus: null
   });
@@ -68,8 +72,8 @@ export function createApp(d: AppDeps) {
   };
   const footer = () => `<footer class="foot"><a href="#privacy" data-act="privacy">${T("footer.privacy")}</a><a href="#termini" data-act="privacy" data-anchor="termini">${T("footer.terms")}</a></footer>`;
   const google = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
-  const errorNotice = (retryAct: string) => `<div class="notice notice--warn" role="alert">${ic("alert")}<div><strong>${T("ask.error.title")}</strong><p>${T("ask.error.body")}</p>
-    <button class="btn btn-secondary btn-sm" type="button" data-act="${retryAct}">${ic("refresh")}${T("ask.error.retry")}</button></div></div>`;
+  const errorNotice = (prefix: "answer.error" | "review.error" | "load.error", retryAct: string) => `<div class="notice notice--warn" role="alert">${ic("alert")}<div><strong>${T(prefix + ".title")}</strong><p>${T(prefix + ".body")}</p>
+    <button class="btn btn-secondary btn-sm" type="button" data-act="${retryAct}">${ic("refresh")}${T(prefix + ".retry")}</button></div></div>`;
 
   /* ---------- screens ---------- */
   const V: Record<Screen, () => string> = {
@@ -87,7 +91,7 @@ export function createApp(d: AppDeps) {
   </figure>
   <div class="cta">
     <button class="btn btn-google" type="button" data-act="google">${google}${T("landing.google")}</button>
-    <p class="hint">${T("landing.footnote")}</p>
+    <p class="hint">${T("landing.footnote", { max: S.quota.max })}</p>
   </div>
   ${footer()}
 </main>`,
@@ -109,6 +113,7 @@ export function createApp(d: AppDeps) {
         <span>${label}</span>
       </label>
       ${S.consentErr ? `<p class="err" id="consent-err">${ic("alert")}${T("consent.error")}</p>` : ""}
+      ${S.consentSaveErr ? `<p class="err" id="consent-save-err" role="alert">${ic("alert")}${T("consent.saveError")}</p>` : ""}
       <button class="btn btn-primary btn-block" type="submit" ${S.consentBusy ? "disabled" : ""}>${T("consent.submit")}</button>
     </form>
     <a class="other" href="#" data-act="logout">${T("consent.other")}</a>
@@ -117,11 +122,12 @@ export function createApp(d: AppDeps) {
     },
 
     ask: () => {
-      const none = S.quota.left === 0, st: AskStatus = none ? "none" : S.askStatus, busy = st === "loading";
+      const failed = S.loadError, none = !failed && S.quota.left === 0, st: AskStatus = none ? "none" : S.askStatus, busy = st === "loading";
       const notices: Partial<Record<AskStatus, [string, string, string]>> = {
         rephrase: ["info", "info", "ask.rephrase"], refused: ["warn", "alert", "ask.refused"],
         error: ["warn", "alert", "ask.error"], none: ["info", "clock", "ask.none"] };
-      const n = notices[st];
+      const n = failed ? undefined : notices[st];
+      const body = (key: string) => key === "ask.none" ? T("ask.none.body", { max: S.quota.max }) : key === "ask.error" && S.askErrorUnknown ? T("ask.error.unknown.body") : T(key + ".body");
       return `${header()}
 <main id="main" class="wrap view ask" tabindex="-1">
   ${steps("ask")}
@@ -130,17 +136,18 @@ export function createApp(d: AppDeps) {
   <form class="composer" data-form="ask" novalidate>
     <div class="field">
       <label for="q">${T("ask.label")}</label>
-      <textarea id="q" rows="4" maxlength="300" ${none || busy ? "disabled" : ""} placeholder="${esc(none ? T("ask.none.placeholder") : PH[0])}"
+      <textarea id="q" rows="4" maxlength="300" ${none || busy || failed ? "disabled" : ""} placeholder="${esc(none ? T("ask.none.placeholder") : PH[0])}"
         aria-describedby="q-hint${st === "empty" ? " q-err" : ""}${n ? " q-notice" : ""}" ${st === "empty" ? 'aria-invalid="true"' : ""}>${esc(none ? "" : S.askText)}</textarea>
       ${st === "empty" ? `<p class="err" id="q-err">${ic("alert")}${T("ask.empty")}</p>` : ""}
       <p class="hint" id="q-hint">${T("ask.hint")}</p>
     </div>
-    ${n ? `<div class="notice notice--${n[0]}" id="q-notice" role="${st === "error" ? "alert" : "status"}">${ic(n[1])}<div><strong>${T(n[2] + ".title")}</strong><p>${T(n[2] + ".body")}</p>${st === "rephrase" || st === "refused" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged", { n: S.quota.left, max: S.quota.max })}</p>` : ""}</div></div>` : ""}
+    ${n ? `<div class="notice notice--${n[0]}" id="q-notice" role="${st === "error" ? "alert" : "status"}">${ic(n[1])}<div><strong>${T(n[2] + ".title")}</strong><p>${body(n[2])}</p>${st === "rephrase" || st === "refused" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged", { n: S.quota.left, max: S.quota.max })}</p>` : ""}</div></div>` : ""}
+    ${failed ? `<div id="q-notice">${errorNotice("load.error", "retry-load")}</div>` : ""}
     ${busy ? `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("ask.loading")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i></div></div>` : ""}
     <div class="composer-actions">
-      ${none ? "<span></span>" : `<p class="cost">${ic("ticket")}${T("ask.cost")} · ${T("header.left", { n: S.quota.left, max: S.quota.max })}</p>`}
+      ${none || failed ? "<span></span>" : `<p class="cost">${ic("ticket")}${T("ask.cost")} · ${T("header.left", { n: S.quota.left, max: S.quota.max })}</p>`}
       ${st === "error" ? `<button class="btn btn-primary" type="submit">${ic("refresh")}${T("ask.error.retry")}</button>`
-        : `<button class="btn btn-primary" type="submit" ${none || busy ? "disabled" : ""}>${T("ask.submit")}${ic("arrow")}</button>`}
+        : `<button class="btn btn-primary" type="submit" ${none || busy || failed ? "disabled" : ""}>${T("ask.submit")}${ic("arrow")}</button>`}
     </div>
   </form>
 </main>${dialog()}`;
@@ -162,7 +169,7 @@ export function createApp(d: AppDeps) {
     </div>
   </section>
   <div class="actionbar"><div class="row-wrap">
-    ${S.actionError ? errorNotice("retry-action") : ""}
+    ${S.actionError ? errorNotice("answer.error", "retry-action") : ""}
     ${S.contestHint ? `<p class="err" role="alert">${ic("info")}${T("answer.contest.none")}</p>` : ""}
     ${allDone && !drafts.length ? `<div class="notice notice--ok" role="status">${ic("check")}<div><p>${T("defence.allClosed")}</p></div></div>` : ""}
     <div class="row">
@@ -179,7 +186,7 @@ export function createApp(d: AppDeps) {
   ${steps("review")}
   <h1>${T("review.title")}</h1>
   <p class="hint">«${esc(S.question)}»</p>
-  ${S.reviewStatus === "error" ? errorNotice("retry-review") : `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("answer.thinking")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i></div></div>`}
+  ${S.reviewStatus === "error" ? errorNotice("review.error", "retry-review") : `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("answer.thinking")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i></div></div>`}
 </main>${dialog()}`;
       const r = S.review;
       const items = r.items.map(it => {
@@ -216,7 +223,7 @@ export function createApp(d: AppDeps) {
   <aside class="remember" aria-labelledby="rem-h"><h2 id="rem-h">${ic("bulb")}${T("review.remember")}</h2><p>${esc(r.tip)}</p></aside>
   <div class="next">
     <button class="btn btn-primary" type="button" data-act="new" ${S.quota.left === 0 ? "disabled" : ""}>${ic("plus")}${T("review.new")}</button>
-    <p class="hint">${S.quota.left === 0 ? T("ask.none.body") : T("review.left", { n: S.quota.left })}</p>
+    <p class="hint">${S.quota.left === 0 ? T("ask.none.body", { max: S.quota.max }) : T("review.left", { n: S.quota.left })}</p>
   </div>
 </main>${dialog()}`;
     },
@@ -231,7 +238,7 @@ export function createApp(d: AppDeps) {
   <p class="meta">${T("privacy.updated")}</p>
   ${["store", "notStore", "ai", "delete", "contact"].map(k => `<h2>${T(`privacy.${k}.title`)}</h2><p>${T(`privacy.${k}.body`, { model: `<code>${esc(model)}</code>`, email: emailHtml })}</p>`).join("")}
   <h2 id="termini" tabindex="-1">${T("privacy.terms.title")}</h2>
-  <ul class="terms">${[1, 2, 3, 4, 5].map(i => `<li>${T("privacy.terms." + i)}</li>`).join("")}</ul>
+  <ul class="terms">${[1, 2, 3, 4, 5].map(i => `<li>${T("privacy.terms." + i, { max: S.quota.max })}</li>`).join("")}</ul>
   ${footer()}
 </main>${dialog()}`;
     }
@@ -240,6 +247,7 @@ export function createApp(d: AppDeps) {
   const dialog = () => `<dialog id="del" aria-labelledby="del-h" aria-describedby="del-b">
   <div class="ic" aria-hidden="true">${ic("trash")}</div>
   <h2 id="del-h">${T("delete.title")}</h2><p id="del-b">${T("delete.body")}</p>
+  ${S.deleteErr ? `<p class="err" id="del-err" role="alert">${ic("alert")}${T("delete.error")}</p>` : ""}
   <div class="row"><button class="btn btn-secondary" type="button" data-act="cancel-delete">${T("delete.cancel")}</button><button class="btn btn-danger" type="button" data-act="confirm-delete" ${S.deleting ? "disabled" : ""}>${T("delete.confirm")}</button></div>
 </dialog>`;
 
@@ -315,15 +323,20 @@ export function createApp(d: AppDeps) {
       return go({ focus: flash ? "#main" : null });
     }
     signedIn(s);
+    return loadMe(hash === "privacy" || hash === "termini" ? hash : null);
+  }
+
+  async function loadMe(anchor: string | null = null, consentJustSaved = false) {
     try {
       const me = await api.me();
       S.quota = me.quota;
-      S.prev = me.consented ? "ask" : "consent";
-      if (hash === "privacy" || hash === "termini") return go({ screen: "privacy", focus: "#" + hash });
-      return go({ screen: S.prev, focus: me.consented ? "#q" : "#main" });
+      S.loadError = false;
+      S.prev = me.consented || consentJustSaved ? "ask" : "consent";
+      if (anchor) return go({ screen: "privacy", focus: "#" + anchor });
+      return go({ screen: S.prev, askStatus: "idle", focus: S.prev === "ask" ? "#q" : "#main" });
     } catch (e) {
       if (isAuthError(e)) return expired();
-      return go({ screen: "ask", askStatus: "error" });
+      return go({ screen: "ask", loadError: true, askStatus: "idle", focus: "#q-notice button" });
     }
   }
 
@@ -331,22 +344,22 @@ export function createApp(d: AppDeps) {
   async function submitConsent() {
     const box = document.getElementById("consent") as HTMLInputElement | null;
     if (!box?.checked) return go({ consentErr: true, focus: "#consent" });
-    go({ consentBusy: true, consentChecked: true });
+    go({ consentBusy: true, consentChecked: true, consentSaveErr: false });
     try {
       await api.consent();
-      const me = await api.me();
-      go({ screen: "ask", quota: me.quota, consentErr: false, consentBusy: false, toast: null, focus: "#q" });
     } catch (e) {
       if (isAuthError(e)) return expired();
-      go({ consentBusy: false });
+      return go({ consentBusy: false, consentSaveErr: true, focus: "#consent-save-err" });
     }
+    go({ consentErr: false, consentBusy: false, toast: null });
+    return loadMe(null, true);
   }
 
   async function submitAsk() {
     const v = (document.getElementById("q") as HTMLTextAreaElement | null)?.value.trim() ?? S.askText.trim();
     S.askText = v;
     if (!v) return go({ askStatus: "empty", focus: "#q" });
-    go({ askStatus: "loading", toast: null }); say(T("ask.loading"));
+    go({ askStatus: "loading", askErrorUnknown: false, toast: null }); say(T("ask.loading"));
     try {
       const out = await api.generate(v);
       S.quota = out.quota;
@@ -357,7 +370,10 @@ export function createApp(d: AppDeps) {
       const q = (e as ApiError).body?.quota as Quota | undefined;
       if (q) S.quota = q;
       if (e instanceof ApiError && e.status === 429) return go({ askStatus: "none", focus: "#main" });
-      return go({ askStatus: "error", focus: "#q-notice" });
+      // "Non scalata" only when the server confirmed the refund by returning the quota.
+      go({ askStatus: "error", askErrorUnknown: !q, focus: "#q-notice" });
+      if (!q) await api.me().then(me => go({ quota: me.quota })).catch(() => {});
+      return;
     }
   }
 
@@ -425,14 +441,13 @@ export function createApp(d: AppDeps) {
   }
 
   async function confirmDelete() {
-    go({ deleting: true });
+    go({ deleting: true, deleteErr: false });
     try {
       await api.deleteAccount();
       auth.logout("deleted");
     } catch (e) {
       if (isAuthError(e)) return expired();
-      (document.getElementById("del") as HTMLDialogElement | null)?.close?.();
-      go({ deleting: false, dialog: null, toast: null, askStatus: "error", screen: "ask" });
+      go({ deleting: false, deleteErr: true, focus: "[data-act=confirm-delete]" });
     }
   }
 
@@ -461,7 +476,7 @@ export function createApp(d: AppDeps) {
       case "privacy": history.replaceState(null, "", el.dataset.anchor ? "#termini" : "#privacy"); return openPrivacy(el.dataset.anchor);
       case "back": history.replaceState(null, "", location.pathname); return go({ screen: S.prev, focus: "#main" });
       case "logout": return auth.logout("loggedOut");
-      case "ask-delete": return go({ menu: false, dialog: "delete" });
+      case "ask-delete": return go({ menu: false, dialog: "delete", deleteErr: false });
       case "cancel-delete": (document.getElementById("del") as HTMLDialogElement | null)?.close?.(); return go({ dialog: null, focus: ".avatar" });
       case "confirm-delete": void confirmDelete(); return;
       case "contest": void contest(); return;
@@ -472,6 +487,7 @@ export function createApp(d: AppDeps) {
       case "retry-action": if (lastAction) void lastAction(); return;
       case "review": void loadReview(); return;
       case "retry-review": void loadReview(); return;
+      case "retry-load": void loadMe(); return;
       case "new": return go({ screen: "ask", askText: "", askStatus: "idle", marks: {}, token: "", review: null, question: "", sentences: [], focus: "#q" });
     }
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createAuth, sessionFromToken } from "../src/auth.js";
 
-const cfg = { apiUrl: "", cognitoDomain: "https://d.auth.eu-west-1.amazoncognito.com", clientId: "cid", redirectUri: "https://app.example/", privacyModel: "", contactEmail: "" };
+const cfg = { apiUrl: "", cognitoDomain: "https://d.auth.eu-west-1.amazoncognito.com", clientId: "cid", redirectUri: "https://app.example/", privacyModel: "", contactEmail: "", dailyLimit: 5 };
 const jwt = (claims: object) => `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
 
 describe("auth (Cognito Hosted UI, Google only, PKCE)", () => {
