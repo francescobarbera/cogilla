@@ -15,6 +15,17 @@ describe("OpenRouter client (mocked fetch)", () => {
     expect(body.model).toBe("vendor/model-x");
     expect(JSON.stringify(body)).not.toContain("sk-test");
   });
+  it("turns reasoning off with reasoning.effort none, keeping max_tokens and JSON mode (#3)", async () => {
+    const fetchFn = vi.fn(async () => ok("{\"status\":\"rephrase\"}"));
+    const c = new OpenRouterClient({ model: "anthropic/claude-haiku-5.5", apiKey: async () => "k", fetchFn: fetchFn as unknown as typeof fetch });
+    await c.json([{ role: "user", content: "hi" }]);
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    const body = JSON.parse(init.body as string);
+    expect(body.reasoning).toEqual({ effort: "none" });
+    expect(body.max_tokens).toBe(1200);
+    expect(body.response_format).toEqual({ type: "json_object" });
+    expect(body.model).toBe("anthropic/claude-haiku-5.5");
+  });
   it("maps HTTP, network and format failures to LlmError codes", async () => {
     const mk = (f: () => Promise<Response>) => new OpenRouterClient({ model: "m", apiKey: async () => "k", fetchFn: f as unknown as typeof fetch });
     await expect(mk(async () => new Response("", { status: 503 })).json([])).rejects.toMatchObject({ code: "http_503" });

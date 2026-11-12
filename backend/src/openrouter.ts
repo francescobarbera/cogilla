@@ -39,7 +39,9 @@ export class OpenRouterClient implements Llm {
           messages,
           temperature: 0.7,
           max_tokens: 1200,
-          response_format: { type: "json_object" }
+          response_format: { type: "json_object" },
+          // Reasoning off: with it on, Claude Haiku 5.5 spent all 1200 tokens reasoning and returned no JSON (#3).
+          reasoning: { effort: "none" }
         }),
         signal: AbortSignal.timeout(this.o.timeoutMs ?? 20_000)
       });
