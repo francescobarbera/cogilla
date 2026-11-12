@@ -20,6 +20,7 @@ const config: DaConfig = {
   cognitoDomainPrefix: need("cognitoDomainPrefix"),
   contactEmail: need("contactEmail"),
   dailyLimit: Number(ctx("dailyLimit") ?? "5"),
+  modelDailyLimit: ctx("modelDailyLimit") ? Number(ctx("modelDailyLimit")) : undefined,
   extraOrigins: (ctx("extraOrigins") ?? "").split(",").map(s => s.trim()).filter(Boolean)
 };
 

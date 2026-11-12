@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { mockClient } from "aws-sdk-client-mock";
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
-import { BatchWriteCommand, DynamoDBDocumentClient, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { BatchWriteCommand, DynamoDBDocumentClient, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { DynamoUserStore, MemoryUserStore } from "../src/store.js";
 
 const ddb = mockClient(DynamoDBDocumentClient);
@@ -14,10 +14,26 @@ describe("DynamoUserStore daily counter", () => {
     const s = new DynamoUserStore("t");
     expect(await s.reserve("u1", "2026-11-11", 5)).toBe(3);
     const input = ddb.commandCalls(UpdateCommand)[0]!.args[0].input;
-    expect(input.Key).toEqual({ pk: "USER#u1", sk: "DAY#2026-11-11" });
+    expect(input.Key).toEqual({ pk: "GID#u1", sk: "DAY#2026-11-11" });
     expect(input.UpdateExpression).toContain("ADD #used :one");
     expect(input.ConditionExpression).toBe("attribute_not_exists(#used) OR #used < :max");
     expect(input.ExpressionAttributeValues?.[":max"]).toBe(5);
+  });
+  it("keeps a separate model-call counter under the same identity", async () => {
+    ddb.on(UpdateCommand).resolves({ Attributes: { used: 7 } });
+    expect(await new DynamoUserStore("t").reserve("u1", "2026-11-11", 50, "MODEL")).toBe(7);
+    const input = ddb.commandCalls(UpdateCommand)[0]!.args[0].input;
+    expect(input.Key).toEqual({ pk: "GID#u1", sk: "MODEL#2026-11-11" });
+    expect(input.ExpressionAttributeValues?.[":max"]).toBe(50);
+  });
+  it("consumes a token id once, with a conditional put and TTL", async () => {
+    ddb.on(PutCommand).resolvesOnce({}).rejectsOnce(ccf());
+    const s = new DynamoUserStore("t");
+    expect(await s.consumeToken("j1", 123)).toBe(true);
+    expect(await s.consumeToken("j1", 123)).toBe(false);
+    const input = ddb.commandCalls(PutCommand)[0]!.args[0].input;
+    expect(input.Item).toEqual({ pk: "JTI#j1", sk: "JTI", ttl: 123 });
+    expect(input.ConditionExpression).toBe("attribute_not_exists(pk)");
   });
   it("returns null when the cap is reached", async () => {
     ddb.on(UpdateCommand).rejects(ccf());
@@ -34,7 +50,7 @@ describe("DynamoUserStore daily counter", () => {
     ddb.on(UpdateCommand).rejects(new Error("boom"));
     await expect(new DynamoUserStore("t").reserve("u1", "d", 5)).rejects.toThrow("boom");
   });
-  it("deletes every item of the user, across pages", async () => {
+  it("deletes every item under the Cognito user, across pages", async () => {
     ddb.on(QueryCommand)
       .resolvesOnce({ Items: [{ pk: "USER#u1", sk: "PROFILE" }], LastEvaluatedKey: { pk: "USER#u1", sk: "PROFILE" } })
       .resolvesOnce({ Items: [{ pk: "USER#u1", sk: "DAY#2026-11-11" }] });

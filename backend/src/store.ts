@@ -5,23 +5,33 @@ import {
 import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 
 /**
- * Per-user data: one counter item per Europe/Rome day, plus one profile item recording consent.
- * Nothing else about the user (and nothing about exercises) is stored.
+ * Stored items (one table):
+ * - USER#<cognito sub> / PROFILE: when the terms were accepted. Removed on account delete.
+ * - GID#<sha256 of Google subject> / DAY#<rome day>: domande used that day.
+ * - GID#<sha256 of Google subject> / MODEL#<rome day>: model calls made that day.
+ *   Counters are keyed by the stable Google identity, not the Cognito sub, and are NOT removed on
+ *   account delete: they expire by TTL, so deleting and signing in again cannot reset the day's caps.
+ * - JTI#<token id> / JTI: an exercise token that has been used once (no exercise content). Expires by TTL.
  */
+export type Counter = "DAY" | "MODEL";
+
 export interface UserStore {
-  /** Atomically takes one domanda if fewer than `max` are used today. Returns the new used count, or null when the cap is reached. */
-  reserve(sub: string, day: string, max: number): Promise<number | null>;
-  /** Gives one domanda back (never below zero). */
-  refund(sub: string, day: string): Promise<void>;
-  used(sub: string, day: string): Promise<number>;
+  /** Atomically takes one unit if fewer than `max` are used today. Returns the new used count, or null when the cap is reached. */
+  reserve(owner: string, day: string, max: number, counter?: Counter): Promise<number | null>;
+  /** Gives one unit back (never below zero). */
+  refund(owner: string, day: string, counter?: Counter): Promise<void>;
+  used(owner: string, day: string, counter?: Counter): Promise<number>;
   hasConsent(sub: string): Promise<boolean>;
   saveConsent(sub: string, at: Date): Promise<void>;
-  /** Removes every item that belongs to the user. */
+  /** Marks a token id as used. Returns false if it was already used (replay). */
+  consumeToken(jti: string, expiresAtEpoch: number): Promise<boolean>;
+  /** Removes every item stored under the Cognito user (profile). Day counters keyed by the Google identity stay until their TTL. */
   deleteAll(sub: string): Promise<void>;
 }
 
 const pk = (sub: string) => `USER#${sub}`;
-const dayKey = (day: string) => `DAY#${day}`;
+const gid = (owner: string) => `GID#${owner}`;
+const counterKey = (counter: Counter, day: string) => `${counter}#${day}`;
 const PROFILE = "PROFILE";
 const TWO_DAYS = 2 * 24 * 60 * 60;
 
@@ -31,11 +41,11 @@ export class DynamoUserStore implements UserStore {
     this.doc = DynamoDBDocumentClient.from(client);
   }
 
-  async reserve(sub: string, day: string, max: number): Promise<number | null> {
+  async reserve(owner: string, day: string, max: number, counter: Counter = "DAY"): Promise<number | null> {
     try {
       const out = await this.doc.send(new UpdateCommand({
         TableName: this.table,
-        Key: { pk: pk(sub), sk: dayKey(day) },
+        Key: { pk: gid(owner), sk: counterKey(counter, day) },
         UpdateExpression: "ADD #used :one SET #ttl = if_not_exists(#ttl, :ttl)",
         ConditionExpression: "attribute_not_exists(#used) OR #used < :max",
         ExpressionAttributeNames: { "#used": "used", "#ttl": "ttl" },
@@ -49,11 +59,11 @@ export class DynamoUserStore implements UserStore {
     }
   }
 
-  async refund(sub: string, day: string): Promise<void> {
+  async refund(owner: string, day: string, counter: Counter = "DAY"): Promise<void> {
     try {
       await this.doc.send(new UpdateCommand({
         TableName: this.table,
-        Key: { pk: pk(sub), sk: dayKey(day) },
+        Key: { pk: gid(owner), sk: counterKey(counter, day) },
         UpdateExpression: "ADD #used :minus",
         ConditionExpression: "#used > :zero",
         ExpressionAttributeNames: { "#used": "used" },
@@ -65,8 +75,8 @@ export class DynamoUserStore implements UserStore {
     }
   }
 
-  async used(sub: string, day: string): Promise<number> {
-    const out = await this.doc.send(new GetCommand({ TableName: this.table, Key: { pk: pk(sub), sk: dayKey(day) }, ConsistentRead: true }));
+  async used(owner: string, day: string, counter: Counter = "DAY"): Promise<number> {
+    const out = await this.doc.send(new GetCommand({ TableName: this.table, Key: { pk: gid(owner), sk: counterKey(counter, day) }, ConsistentRead: true }));
     return Number(out.Item?.used ?? 0);
   }
 
@@ -77,6 +87,20 @@ export class DynamoUserStore implements UserStore {
 
   async saveConsent(sub: string, at: Date): Promise<void> {
     await this.doc.send(new PutCommand({ TableName: this.table, Item: { pk: pk(sub), sk: PROFILE, consentAt: at.toISOString(), consentVersion: "2026-11-11" } }));
+  }
+
+  async consumeToken(jti: string, expiresAtEpoch: number): Promise<boolean> {
+    try {
+      await this.doc.send(new PutCommand({
+        TableName: this.table,
+        Item: { pk: `JTI#${jti}`, sk: "JTI", ttl: expiresAtEpoch },
+        ConditionExpression: "attribute_not_exists(pk)"
+      }));
+      return true;
+    } catch (e) {
+      if (e instanceof ConditionalCheckFailedException) return false;
+      throw e;
+    }
   }
 
   async deleteAll(sub: string): Promise<void> {
@@ -107,21 +131,24 @@ export class DynamoUserStore implements UserStore {
 export class MemoryUserStore implements UserStore {
   readonly counts = new Map<string, number>();
   readonly consent = new Map<string, string>();
-  async reserve(sub: string, day: string, max: number) {
-    const k = `${sub}|${day}`, used = this.counts.get(k) ?? 0;
+  readonly usedTokens = new Set<string>();
+  async reserve(owner: string, day: string, max: number, counter: Counter = "DAY") {
+    const k = `${owner}|${counter}|${day}`, used = this.counts.get(k) ?? 0;
     if (used >= max) return null;
     this.counts.set(k, used + 1);
     return used + 1;
   }
-  async refund(sub: string, day: string) {
-    const k = `${sub}|${day}`, used = this.counts.get(k) ?? 0;
+  async refund(owner: string, day: string, counter: Counter = "DAY") {
+    const k = `${owner}|${counter}|${day}`, used = this.counts.get(k) ?? 0;
     if (used > 0) this.counts.set(k, used - 1);
   }
-  async used(sub: string, day: string) { return this.counts.get(`${sub}|${day}`) ?? 0; }
+  async used(owner: string, day: string, counter: Counter = "DAY") { return this.counts.get(`${owner}|${counter}|${day}`) ?? 0; }
   async hasConsent(sub: string) { return this.consent.has(sub); }
   async saveConsent(sub: string, at: Date) { this.consent.set(sub, at.toISOString()); }
-  async deleteAll(sub: string) {
-    for (const k of [...this.counts.keys()]) if (k.startsWith(`${sub}|`)) this.counts.delete(k);
-    this.consent.delete(sub);
+  async consumeToken(jti: string) {
+    if (this.usedTokens.has(jti)) return false;
+    this.usedTokens.add(jti);
+    return true;
   }
+  async deleteAll(sub: string) { this.consent.delete(sub); }
 }

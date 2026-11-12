@@ -2,20 +2,24 @@ import { randomUUID } from "node:crypto";
 import { MAX_ATTEMPTS, MAX_OBJECTION_CHARS, MAX_QUESTION_CHARS, TOKEN_TTL_SECONDS } from "./config.js";
 import { nextRomeMidnight, romeDay } from "./day.js";
 import { type Exercise, isLocked, score, type ReviewResult } from "./exercise.js";
+import type { Identity } from "./identity.js";
 import { logEvent } from "./log.js";
-import { type Llm, LlmError } from "./openrouter.js";
-import { type DefenceItem, defenceMessages, generateMessages, parseDefence, parseGenerated, parseTip, tipMessages } from "./prompts.js";
+import { type ChatMessage, type Llm, LlmError } from "./openrouter.js";
+import { type DefenceItem, type DefenceReply, defenceMessages, generateMessages, parseDefence, parseGenerated, parseTip, tipMessages } from "./prompts.js";
 import type { UserStore } from "./store.js";
 import { seal, unseal } from "./token.js";
 
-export interface User { sub: string; username: string }
+/** `owner` is the pseudonymous key of the stable Google identity: the daily caps hang off it, not off the Cognito sub. */
+export interface User { sub: string; username: string; owner: string }
 
 export interface Deps {
   store: UserStore;
   llm: Llm;
   tokenKey: () => Promise<Buffer>;
   dailyLimit: number;
-  deleteIdentity: (username: string) => Promise<void>;
+  /** Max model calls per Google identity per Europe/Rome day (MODEL_DAILY_LIMIT). */
+  modelDailyLimit: number;
+  identity: Identity;
   now?: () => Date;
 }
 
@@ -27,6 +31,9 @@ export class ApiError extends Error {
 export interface Quota { left: number; max: number; resetAt: string }
 
 const PURPOSE = "exercise";
+/** Model failures where no usable response came back: the model unit is given back. */
+const isTransportFailure = (e: unknown) => e instanceof LlmError && (e.code === "network" || e.code.startsWith("http_") || e.code === "bad_body" || e.code === "no_content");
+const isModelLimit = (e: unknown) => e instanceof ApiError && e.code === "model_limit";
 
 export class Service {
   constructor(private readonly d: Deps) {}
@@ -38,7 +45,7 @@ export class Service {
 
   async me(u: User): Promise<{ consented: boolean; quota: Quota }> {
     const at = this.now();
-    const [consented, used] = await Promise.all([this.d.store.hasConsent(u.sub), this.d.store.used(u.sub, romeDay(at))]);
+    const [consented, used] = await Promise.all([this.d.store.hasConsent(u.sub), this.d.store.used(u.owner, romeDay(at))]);
     return { consented, quota: this.quotaFrom(used, at) };
   }
 
@@ -52,36 +59,62 @@ export class Service {
     if (!(await this.d.store.hasConsent(u.sub))) throw new ApiError(403, "consent_required");
   }
 
+  /**
+   * Every model call goes through here: one unit of the per-identity daily model cap is taken first
+   * (also for answers that end up refused or rephrase, since the model was called), and given back only
+   * if no usable response came back.
+   */
+  private async callModel(u: User, messages: ChatMessage[]): Promise<unknown> {
+    const day = romeDay(this.now());
+    if ((await this.d.store.reserve(u.owner, day, this.d.modelDailyLimit, "MODEL")) === null) throw new ApiError(429, "model_limit");
+    try {
+      return await this.d.llm.json(messages);
+    } catch (e) {
+      if (isTransportFailure(e)) await this.d.store.refund(u.owner, day, "MODEL").catch(err => logEvent("quota_error", (err as { name?: string }).name));
+      throw e;
+    }
+  }
+
+  private async refundDomanda(u: User, day: string): Promise<boolean> {
+    try {
+      await this.d.store.refund(u.owner, day);
+      return true;
+    } catch (e) {
+      logEvent("quota_error", (e as { name?: string }).name);
+      return false;
+    }
+  }
+
   /** Generate: reserve 1 domanda atomically, call the model, refund on refuse/rephrase/failure. */
   async generate(u: User, body: unknown) {
     const question = typeof (body as { question?: unknown })?.question === "string" ? ((body as { question: string }).question).trim() : "";
     if (!question || question.length > MAX_QUESTION_CHARS) throw new ApiError(400, "invalid_question");
     await this.requireConsent(u);
     const at = this.now(), day = romeDay(at);
-    const used = await this.d.store.reserve(u.sub, day, this.d.dailyLimit);
+    const used = await this.d.store.reserve(u.owner, day, this.d.dailyLimit);
     if (used === null) throw new ApiError(429, "quota_exhausted", { quota: this.quotaFrom(this.d.dailyLimit, at) });
 
-    // Everything after the reservation runs inside one refund guard: a model failure, an invalid
-    // answer, a refused/non-factual question, or any other failure (e.g. loading the token key)
-    // gives the domanda back.
+    // Everything after the reservation runs inside one refund guard.
     let key: Buffer;
     let result;
     try {
       key = await this.d.tokenKey();
-      result = parseGenerated(await this.d.llm.json(generateMessages(question)));
+      result = parseGenerated(await this.callModel(u, generateMessages(question)));
     } catch (e) {
+      if (isModelLimit(e)) throw await this.refunded(u, day, at, used, 429, "model_limit");
       const fromModel = e instanceof LlmError;
       logEvent(fromModel ? (e.code.startsWith("invalid") ? "llm_invalid_output" : "llm_failed") : "generate_failed", fromModel ? e.code : (e as { name?: string }).name);
       throw await this.refunded(u, day, at, used, fromModel ? 502 : 500);
     }
     if (result.status !== "ok") {
-      await this.d.store.refund(u.sub, day);
+      // Refused / rephrase: the domanda goes back through the same refund guard (the model call still counts).
+      if (!(await this.refundDomanda(u, day))) throw new ApiError(500, "generation_failed_unrefunded");
       return { status: result.status, quota: this.quotaFrom(used - 1, at) };
     }
-    const ex: Exercise = { id: randomUUID(), question, sentences: result.sentences, errors: result.errors, tip: result.tip, contested: {} };
+    const ex: Exercise = { id: randomUUID(), jti: "", question, sentences: result.sentences, errors: result.errors, tip: result.tip, contested: {} };
     let token: string;
     try {
-      token = seal(key, PURPOSE, u.sub, ex, TOKEN_TTL_SECONDS, at.getTime());
+      token = this.sealWith(key, u, ex);
     } catch (e) {
       logEvent("generate_failed", (e as { name?: string }).name);
       throw await this.refunded(u, day, at, used, 500);
@@ -90,43 +123,61 @@ export class Service {
   }
 
   /**
-   * Refunds a reserved domanda and returns the error to throw. The quota is included only when
-   * the refund succeeded, so the UI never claims "non scalata" when that is not true.
+   * Refunds a reserved domanda and returns the error to throw.
+   * The quota is included only when the refund succeeded, so the UI never claims "non scalata" when that is not true.
    */
-  private async refunded(u: User, day: string, at: Date, used: number, status: number): Promise<ApiError> {
-    try {
-      await this.d.store.refund(u.sub, day);
-    } catch (e) {
-      logEvent("quota_error", (e as { name?: string }).name);
-      return new ApiError(500, "generation_failed_unrefunded");
-    }
-    return new ApiError(status, "generation_failed", { quota: this.quotaFrom(used - 1, at) });
+  private async refunded(u: User, day: string, at: Date, used: number, status: number, code = "generation_failed"): Promise<ApiError> {
+    if (!(await this.refundDomanda(u, day))) return new ApiError(500, "generation_failed_unrefunded");
+    return new ApiError(status, code, { quota: this.quotaFrom(used - 1, at) });
+  }
+
+  private sealWith(key: Buffer, u: User, ex: Exercise): string {
+    ex.jti = randomUUID();
+    return seal(key, PURPOSE, u.sub, ex, TOKEN_TTL_SECONDS, this.now().getTime());
+  }
+
+  private async reseal(u: User, ex: Exercise) {
+    return this.sealWith(await this.d.tokenKey(), u, ex);
   }
 
   private async open(u: User, token: unknown): Promise<Exercise> {
+    let ex: Exercise;
     try {
-      return unseal<Exercise>(await this.d.tokenKey(), PURPOSE, u.sub, token, this.now().getTime());
+      ex = unseal<Exercise>(await this.d.tokenKey(), PURPOSE, u.sub, token, this.now().getTime());
     } catch (e) {
       const reason = (e as { reason?: string }).reason ?? "invalid";
       logEvent("token_rejected", reason);
       throw new ApiError(400, "invalid_token");
     }
+    if (typeof ex.jti !== "string" || !ex.jti) throw new ApiError(400, "invalid_token");
+    return ex;
   }
 
-  private async reseal(u: User, ex: Exercise) {
-    return seal(await this.d.tokenKey(), PURPOSE, u.sub, ex, TOKEN_TTL_SECONDS, this.now().getTime());
-  }
-
-  private async defend(ex: Exercise, items: DefenceItem[]) {
-    try {
-      return parseDefence(await this.d.llm.json(defenceMessages(ex, items)), ex, items);
-    } catch (e) {
-      logEvent("llm_failed", e instanceof LlmError ? e.code : "unknown");
-      throw new ApiError(502, "defence_failed");
+  /** Each sealed state can be used once: replaying an older (e.g. pre-Contesta) token is rejected. */
+  private async consume(ex: Exercise) {
+    const ok = await this.d.store.consumeToken(ex.jti, Math.floor(this.now().getTime() / 1000) + TOKEN_TTL_SECONDS + 60);
+    if (!ok) {
+      logEvent("token_rejected", "replayed");
+      throw new ApiError(409, "token_used");
     }
   }
 
-  /** First "Contesta": sends every written objection at once, then locks the answer. Free. */
+  /** One model call per objection, so a prompt only ever carries the truth of the sentence it is about. */
+  private async defendOne(u: User, ex: Exercise, item: DefenceItem): Promise<DefenceReply> {
+    const [r] = parseDefence(await this.callModel(u, defenceMessages(ex, [item])), ex, [item]);
+    if (!r) throw new LlmError("invalid_defence_item");
+    return r;
+  }
+
+  /** After a consumed token, a failure hands back a fresh token for the unchanged state so the user can retry. */
+  private async defenceFailure(u: User, ex: Exercise, e: unknown): Promise<ApiError> {
+    const token = await this.reseal(u, ex);
+    if (isModelLimit(e)) return new ApiError(429, "model_limit", { token });
+    logEvent("llm_failed", e instanceof LlmError ? e.code : "unknown");
+    return new ApiError(502, "defence_failed", { token });
+  }
+
+  /** First "Contesta": every written objection, then the answer locks. Free (but counted in the model cap). */
   async contest(u: User, body: unknown) {
     const b = body as { token?: unknown; objections?: unknown };
     const ex = await this.open(u, b?.token);
@@ -141,12 +192,16 @@ export class Service {
       seen.add(sentence);
       return { sentence, objection: text.trim(), attempt: 1 };
     });
-    const replies = await this.defend(ex, items);
+    await this.consume(ex);
+    const settled = await Promise.allSettled(items.map(it => this.defendOne(u, ex, it)));
+    const errors = settled.flatMap(r => (r.status === "rejected" ? [r.reason as unknown] : []));
+    if (errors.length) throw await this.defenceFailure(u, ex, errors.find(isModelLimit) ?? errors[0]);
+    const replies = settled.map(r => (r as PromiseFulfilledResult<DefenceReply>).value);
     for (const r of replies) ex.contested[String(r.sentence)] = { attempts: 1, conceded: r.concede };
     return { replies: replies.map(r => ({ ...r, attempt: 1, closed: r.concede })), token: await this.reseal(u, ex) };
   }
 
-  /** Second and last attempt on a defended sentence. Free. */
+  /** Second and last attempt on a defended sentence. Free (but counted in the model cap). */
   async insist(u: User, body: unknown) {
     const b = body as { token?: unknown; sentence?: unknown; text?: unknown };
     const ex = await this.open(u, b?.token);
@@ -155,32 +210,43 @@ export class Service {
     if (typeof i !== "number" || !c) throw new ApiError(400, "not_contested");
     if (c.conceded || c.attempts >= MAX_ATTEMPTS) throw new ApiError(409, "closed");
     if (typeof b.text !== "string" || !b.text.trim() || b.text.length > MAX_OBJECTION_CHARS) throw new ApiError(400, "invalid_objection");
-    const [r] = await this.defend(ex, [{ sentence: i, objection: b.text.trim(), attempt: c.attempts + 1 }]);
-    if (!r) throw new ApiError(502, "defence_failed");
+    await this.consume(ex);
+    let r: DefenceReply;
+    try {
+      r = await this.defendOne(u, ex, { sentence: i, objection: b.text.trim(), attempt: c.attempts + 1 });
+    } catch (e) {
+      throw await this.defenceFailure(u, ex, e);
+    }
     ex.contested[String(i)] = { attempts: c.attempts + 1, conceded: r.concede };
     return { reply: { ...r, attempt: c.attempts + 1, closed: true }, token: await this.reseal(u, ex) };
   }
 
-  /** Review: scored server-side from the sealed token; one model call for the "Da ricordare" tip. Free. */
+  /** Review: consumes the token (final step), scored server-side; one model call for the tip, falling back to the sealed one. */
   async review(u: User, body: unknown): Promise<ReviewResult & { tip: string; question: string }> {
     const ex = await this.open(u, (body as { token?: unknown })?.token);
+    await this.consume(ex);
     const result = score(ex);
     const missed = result.items.flatMap(it => (it.kind === "missed" ? [it.trick] : []));
     const caught = result.items.flatMap(it => (it.kind === "catch" ? [it.trick] : []));
     let tip = ex.tip;
     try {
-      tip = parseTip(await this.d.llm.json(tipMessages(ex, missed, caught)));
+      tip = parseTip(await this.callModel(u, tipMessages(ex, missed, caught)));
     } catch (e) {
-      logEvent("llm_failed", e instanceof LlmError ? e.code : "unknown"); // fall back to the tip sealed at generation
+      logEvent("llm_failed", isModelLimit(e) ? "model_limit" : e instanceof LlmError ? e.code : "unknown");
     }
     return { ...result, tip, question: ex.question };
   }
 
-  /** Removes all DynamoDB data for the user, then the Cognito user itself. */
+  /**
+   * Revokes the user's sessions, removes the profile from DynamoDB, then deletes the Cognito user.
+   * The day counters keyed by the Google identity stay until their TTL, so the same Google account
+   * does not get a fresh cap the same day.
+   */
   async deleteAccount(u: User): Promise<{ deleted: true }> {
     try {
+      await this.d.identity.signOut(u.username);
       await this.d.store.deleteAll(u.sub);
-      await this.d.deleteIdentity(u.username);
+      await this.d.identity.remove(u.username);
     } catch (e) {
       logEvent("delete_failed", (e as { name?: string }).name);
       throw new ApiError(500, "delete_failed");

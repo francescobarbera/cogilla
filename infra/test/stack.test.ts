@@ -47,7 +47,7 @@ describe("DaStack", () => {
 
   it("passes model id and limit as env, and secrets only as ARNs", () => {
     t.hasResourceProperties("AWS::Lambda::Function", {
-      Environment: { Variables: Match.objectLike({ OPENROUTER_MODEL: "vendor/model", DAILY_LIMIT: "5", OPENROUTER_SECRET_ARN: Match.anyValue(), TOKEN_SECRET_ARN: Match.anyValue() }) }
+      Environment: { Variables: Match.objectLike({ OPENROUTER_MODEL: "vendor/model", DAILY_LIMIT: "5", MODEL_DAILY_LIMIT: "50", OPENROUTER_SECRET_ARN: Match.anyValue(), TOKEN_SECRET_ARN: Match.anyValue() }) }
     });
     expect(json).not.toMatch(/OPENROUTER_API_KEY|sk-or-/);
     // Google client secret is a CloudFormation dynamic reference, not a literal
@@ -58,7 +58,7 @@ describe("DaStack", () => {
     const policies = Object.values(t.findResources("AWS::IAM::Policy"));
     const statements = policies.flatMap(p => p.Properties.PolicyDocument.Statement as { Action: string | string[] }[]);
     const actions = statements.flatMap(s => ([] as string[]).concat(s.Action));
-    expect(actions).toEqual(expect.arrayContaining(["dynamodb:UpdateItem", "dynamodb:Query", "dynamodb:BatchWriteItem", "cognito-idp:AdminDeleteUser", "secretsmanager:GetSecretValue"]));
+    expect(actions).toEqual(expect.arrayContaining(["dynamodb:UpdateItem", "dynamodb:Query", "dynamodb:BatchWriteItem", "cognito-idp:AdminDeleteUser", "cognito-idp:AdminGetUser", "cognito-idp:AdminUserGlobalSignOut", "secretsmanager:GetSecretValue"]));
     expect(actions.some(a => a.endsWith(":*") || a === "*")).toBe(false);
     expect(actions).not.toContain("dynamodb:Scan");
   });
@@ -78,6 +78,12 @@ describe("DaStack", () => {
     const names = (branch.Properties.EnvironmentVariables as { Name: string }[]).map(v => v.Name).sort();
     expect(names).toEqual(["VITE_API_URL", "VITE_COGNITO_CLIENT_ID", "VITE_COGNITO_DOMAIN", "VITE_CONTACT_EMAIL", "VITE_DAILY_LIMIT", "VITE_PRIVACY_MODEL"]);
     expect(branch.Properties.EnableAutoBuild).toBe(false);
+  });
+
+  it("lets the model-call cap be overridden and validates it", () => {
+    const { t: t2 } = synth({ modelDailyLimit: 30 });
+    t2.hasResourceProperties("AWS::Lambda::Function", { Environment: { Variables: Match.objectLike({ MODEL_DAILY_LIMIT: "30" }) } });
+    expect(() => synth({ modelDailyLimit: 0 })).toThrow();
   });
 
   it("rejects a daily limit outside 3–5", () => {

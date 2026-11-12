@@ -3,8 +3,10 @@ import type { Llm, ChatMessage } from "../src/openrouter.js";
 import { LlmError } from "../src/openrouter.js";
 import { Service, type Deps } from "../src/service.js";
 import { MemoryUserStore } from "../src/store.js";
+import { type Identity, type IdentityRecord, ownerKey } from "../src/identity.js";
 
-export const USER = { sub: "sub-123", username: "Google_123" };
+export const GOOGLE_ID = "109876543210987654321";
+export const USER = { sub: "sub-123", username: "Google_123", owner: ownerKey(GOOGLE_ID) };
 export const KEY = randomBytes(32);
 
 export const GALILEO = {
@@ -43,16 +45,24 @@ export class FakeLlm implements Llm {
   }
 }
 
+/** Fake Cognito user directory: username -> current user. */
+export class FakeIdentity implements Identity {
+  users = new Map<string, IdentityRecord>([[USER.username, { sub: USER.sub, googleId: GOOGLE_ID }]]);
+  log: string[] = [];
+  async lookup(username: string) { return this.users.get(username) ?? null; }
+  async signOut(username: string) { this.log.push(`signOut:${username}`); }
+  async remove(username: string) { this.log.push(`remove:${username}`); this.users.delete(username); }
+}
+
 export function makeService(over: Partial<Deps> = {}) {
   const store = new MemoryUserStore();
   const llm = new FakeLlm();
-  const deleted: string[] = [];
+  const identity = new FakeIdentity();
   const deps: Deps = {
-    store, llm, dailyLimit: 5,
+    store, llm, dailyLimit: 5, modelDailyLimit: 50, identity,
     tokenKey: async () => KEY,
-    deleteIdentity: async u => { deleted.push(u); },
     now: () => new Date("2026-11-11T10:00:00Z"),
     ...over
   };
-  return { service: new Service(deps), store, llm, deleted, deps };
+  return { service: new Service(deps), store, llm, identity, deleted: identity.log, deps };
 }

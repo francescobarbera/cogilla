@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type Exercise, score } from "../src/exercise.js";
 
 const base = (): Exercise => ({
-  id: "x", question: "q", tip: "t",
+  id: "x", jti: "j", question: "q", tip: "t",
   sentences: ["s0", "s1", "s2", "s3", "s4"],
   errors: [
     { sentence: 1, trick: "cifra", truth: "t1" },

@@ -1,7 +1,8 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from "aws-lambda";
-import { AdminDeleteUserCommand, CognitoIdentityProviderClient, UserNotFoundException } from "@aws-sdk/client-cognito-identity-provider";
+import { AdminDeleteUserCommand, AdminGetUserCommand, AdminUserGlobalSignOutCommand, CognitoIdentityProviderClient, UserNotFoundException } from "@aws-sdk/client-cognito-identity-provider";
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
-import { dailyLimitFromEnv } from "./config.js";
+import { dailyLimitFromEnv, modelDailyLimitFromEnv } from "./config.js";
+import { googleIdFromIdentities, type Identity, ownerKey } from "./identity.js";
 import { logEvent } from "./log.js";
 import { OpenRouterClient } from "./openrouter.js";
 import { ApiError, type Deps, Service, type User } from "./service.js";
@@ -20,7 +21,7 @@ const json = (statusCode: number, body: unknown): APIGatewayProxyResultV2 => ({
  * Identity comes only from the claims API Gateway's Cognito JWT authorizer has already verified.
  * A request without verified claims is rejected even if the route were misconfigured.
  */
-export function userFromEvent(event: Event, expectedClientId?: string): User | null {
+export function userFromEvent(event: Event, expectedClientId?: string): Pick<User, "sub" | "username"> | null {
   const claims = event.requestContext?.authorizer?.jwt?.claims;
   if (!claims) return null;
   const sub = claims.sub, username = claims["cognito:username"];
@@ -42,9 +43,10 @@ const ROUTES: Record<string, (s: Service, u: User, body: unknown) => Promise<unk
 
 export function createHandler(deps: () => Promise<Deps> | Deps, expectedClientId?: string) {
   let service: Service | undefined;
+  let resolved: Deps | undefined;
   return async (event: Event): Promise<APIGatewayProxyResultV2> => {
-    const user = userFromEvent(event, expectedClientId);
-    if (!user) return json(401, { error: "unauthorized" });
+    const claimed = userFromEvent(event, expectedClientId);
+    if (!claimed) return json(401, { error: "unauthorized" });
     const route = ROUTES[event.routeKey];
     if (!route) return json(404, { error: "not_found" });
     let body: unknown = undefined;
@@ -57,7 +59,13 @@ export function createHandler(deps: () => Promise<Deps> | Deps, expectedClientId
       }
     }
     try {
-      service ??= new Service(await deps());
+      const d = (resolved ??= await deps());
+      service ??= new Service(d);
+      // Fail closed: the user must still exist in Cognito with the same sub (a deleted user's JWT stays
+      // signature-valid until it expires) and must have a Google identity to key the daily caps on.
+      const current = await d.identity.lookup(claimed.username);
+      if (!current || current.sub !== claimed.sub || !current.googleId) return json(401, { error: "unauthorized" });
+      const user: User = { ...claimed, owner: ownerKey(current.googleId) };
       return json(200, await route(service, user, body));
     } catch (e) {
       if (e instanceof ApiError) return json(e.status, { error: e.code, ...e.body });
@@ -95,16 +103,32 @@ function productionDeps(): Deps {
   return {
     store: new DynamoUserStore(env.TABLE_NAME ?? ""),
     dailyLimit: dailyLimitFromEnv(env.DAILY_LIMIT),
+    modelDailyLimit: modelDailyLimitFromEnv(env.MODEL_DAILY_LIMIT, dailyLimitFromEnv(env.DAILY_LIMIT)),
     llm: new OpenRouterClient({ model: env.OPENROUTER_MODEL ?? "", apiKey: () => secret(env.OPENROUTER_SECRET_ARN, env.OPENROUTER_SECRET_FIELD || undefined) }),
     // A failed load is not kept: the next request fetches the secret again.
     tokenKey: () => (key ??= secret(env.TOKEN_SECRET_ARN).then(deriveKey).catch((e: unknown) => { key = undefined; throw e; })),
-    deleteIdentity: async username => {
+    identity: cognitoIdentity(cognito, env.USER_POOL_ID ?? "")
+  };
+}
+
+export function cognitoIdentity(cognito: CognitoIdentityProviderClient, userPoolId: string): Identity {
+  const ignoreMissing = (e: unknown) => { if (!(e instanceof UserNotFoundException)) throw e; };
+  return {
+    async lookup(username) {
       try {
-        await cognito.send(new AdminDeleteUserCommand({ UserPoolId: env.USER_POOL_ID, Username: username }));
+        const out = await cognito.send(new AdminGetUserCommand({ UserPoolId: userPoolId, Username: username }));
+        if (out.Enabled === false) return null;
+        const attr = (n: string) => out.UserAttributes?.find(a => a.Name === n)?.Value;
+        const sub = attr("sub");
+        if (!sub) return null;
+        return { sub, googleId: googleIdFromIdentities(attr("identities")) ?? "" };
       } catch (e) {
-        if (!(e instanceof UserNotFoundException)) throw e;
+        if (e instanceof UserNotFoundException) return null;
+        throw e;
       }
-    }
+    },
+    signOut: username => cognito.send(new AdminUserGlobalSignOutCommand({ UserPoolId: userPoolId, Username: username })).then(() => undefined, ignoreMissing),
+    remove: username => cognito.send(new AdminDeleteUserCommand({ UserPoolId: userPoolId, Username: username })).then(() => undefined, ignoreMissing)
   };
 }
 

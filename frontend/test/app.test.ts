@@ -360,3 +360,38 @@ describe("functional review fixes", () => {
     expect(auth.logout).toHaveBeenCalledWith("deleted");
   });
 });
+
+describe("security review fixes (single-use tokens, model cap)", () => {
+  it("generate at the model cap shows its own notice and that nothing was charged", async () => {
+    const { app, api } = setup({ left: 3 });
+    await app.start();
+    api.generate.mockRejectedValueOnce(new ApiError(429, "model_limit", { quota: quota(3) }));
+    type("#q", "x"); submit("ask"); await flush();
+    expect(text()).toContain("La D.A. ha parlato abbastanza per oggi");
+    expect(text()).toContain("Nessuna domanda scalata: ne hai ancora 3 su 5 oggi.");
+    expect(text()).not.toContain("Domande finite per oggi");
+  });
+  it("after a failed Contesta the retry uses the fresh token the server handed back", async () => {
+    const { api } = await toAnswer();
+    api.contest.mockRejectedValueOnce(new ApiError(502, "defence_failed", { token: "t1-fresh" }));
+    $("[data-s='1']")!.click(); type("#t-1", "Troppo");
+    $("[data-act=contest]")!.click(); await flush();
+    $("[data-act=retry-action]")!.click(); await flush();
+    expect(api.contest.mock.calls[1]![0]).toBe("t1-fresh");
+  });
+  it("Contesta at the model cap shows the limit notice instead of a generic error", async () => {
+    const { api } = await toAnswer();
+    api.contest.mockRejectedValueOnce(new ApiError(429, "model_limit", { token: "t1-fresh" }));
+    $("[data-s='1']")!.click(); type("#t-1", "Troppo");
+    $("[data-act=contest]")!.click(); await flush();
+    expect(text()).toContain("La D.A. ha parlato abbastanza per oggi");
+    expect(text()).not.toContain("La D.A. non ha risposto");
+    $("[data-act=review]")!.click(); await flush();
+    expect(api.review).toHaveBeenCalledWith("t1-fresh");
+  });
+  it("delete copy says the day counter stays, without name or email", async () => {
+    const { app } = setup(); await app.start();
+    $("[data-act=menu]")!.click(); $("[data-act=ask-delete]")!.click();
+    expect($("#del-b")!.textContent).toContain("Resta solo il conteggio delle domande di oggi, senza nome né email");
+  });
+});

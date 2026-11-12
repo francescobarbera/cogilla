@@ -27,6 +27,8 @@ export interface DaConfig {
   cognitoDomainPrefix: string;
   contactEmail: string;
   dailyLimit: number;
+  /** Max model calls per Google identity per Rome day; defaults to dailyLimit × 10. */
+  modelDailyLimit?: number;
   /** Extra allowed origins, e.g. http://localhost:5173 for a non-prod preview. */
   extraOrigins: string[];
 }
@@ -36,6 +38,8 @@ export class DaStack extends Stack {
     super(scope, id, props);
     const c = props.config;
     if (!Number.isInteger(c.dailyLimit) || c.dailyLimit < 3 || c.dailyLimit > 5) throw new Error("dailyLimit must be 3–5");
+    const modelDailyLimit = c.modelDailyLimit ?? c.dailyLimit * 10;
+    if (!Number.isInteger(modelDailyLimit) || modelDailyLimit < 1 || modelDailyLimit > 1000) throw new Error("modelDailyLimit must be 1–1000");
 
     /* ---------- frontend hosting (Amplify, manual deploys; no repo connection, no auto-publish) ---------- */
     const amplifyApp = new CfnApp(this, "Web", {
@@ -99,7 +103,7 @@ export class DaStack extends Stack {
     });
     client.node.addDependency(google);
 
-    /* ---------- data: one table, per-user counter + consent; TTL expires old days ---------- */
+    /* ---------- data: one table: consent profile, per-Google-identity day counters (domande, model calls), used token ids; TTL expires counters and token ids ---------- */
     const table = new Table(this, "UserData", {
       partitionKey: { name: "pk", type: AttributeType.STRING },
       sortKey: { name: "sk", type: AttributeType.STRING },
@@ -132,6 +136,7 @@ export class DaStack extends Stack {
       environment: {
         TABLE_NAME: table.tableName,
         DAILY_LIMIT: String(c.dailyLimit),
+        MODEL_DAILY_LIMIT: String(modelDailyLimit),
         OPENROUTER_MODEL: c.openrouterModel,
         OPENROUTER_SECRET_ARN: openrouterSecret.secretArn,
         TOKEN_SECRET_ARN: tokenSecret.secretArn,
@@ -150,7 +155,7 @@ export class DaStack extends Stack {
     }));
     tokenSecret.grantRead(fn);
     openrouterSecret.grantRead(fn);
-    fn.addToRolePolicy(new PolicyStatement({ effect: Effect.ALLOW, actions: ["cognito-idp:AdminDeleteUser"], resources: [pool.userPoolArn] }));
+    fn.addToRolePolicy(new PolicyStatement({ effect: Effect.ALLOW, actions: ["cognito-idp:AdminGetUser", "cognito-idp:AdminUserGlobalSignOut", "cognito-idp:AdminDeleteUser"], resources: [pool.userPoolArn] }));
 
     const api = new HttpApi(this, "Http", {
       corsPreflight: {

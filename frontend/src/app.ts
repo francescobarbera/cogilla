@@ -14,7 +14,7 @@ const ic = (n: string, label?: string) => `<svg class="icon" ${label ? `role="im
 const PH = [1, 2, 3, 4, 5].map(n => T("ask.placeholder." + n));
 
 type Screen = "landing" | "consent" | "ask" | "answer" | "review" | "privacy";
-type AskStatus = "idle" | "empty" | "loading" | "rephrase" | "refused" | "error" | "none";
+type AskStatus = "idle" | "empty" | "loading" | "rephrase" | "refused" | "error" | "none" | "limit";
 type MarkState = "draft" | "pending" | "defended" | "insisting" | "conceded" | "closed" | "gaveup";
 interface Round { user: string; ai: string; verdict: "concede" | "defend" }
 interface Mark { text: string; rounds: Round[]; state: MarkState; err: boolean; insistText: string }
@@ -27,7 +27,7 @@ export interface State {
   /** The last generate failed without a confirmed refund. */
   askErrorUnknown: boolean; deleteErr: boolean;
   askText: string; askStatus: AskStatus; question: string; sentences: string[]; token: string;
-  marks: Record<number, Mark>; contestHint: boolean; thinking: boolean; actionError: boolean;
+  marks: Record<number, Mark>; contestHint: boolean; thinking: boolean; actionError: false | "error" | "limit";
   review: Review | null; reviewStatus: "idle" | "loading" | "error";
   menu: boolean; dialog: "delete" | null; deleting: boolean; toast: string | null; prev: Screen; focus: string | null;
 }
@@ -124,7 +124,7 @@ export function createApp(d: AppDeps) {
     ask: () => {
       const failed = S.loadError, none = !failed && S.quota.left === 0, st: AskStatus = none ? "none" : S.askStatus, busy = st === "loading";
       const notices: Partial<Record<AskStatus, [string, string, string]>> = {
-        rephrase: ["info", "info", "ask.rephrase"], refused: ["warn", "alert", "ask.refused"],
+        rephrase: ["info", "info", "ask.rephrase"], refused: ["warn", "alert", "ask.refused"], limit: ["info", "clock", "model.limit"],
         error: ["warn", "alert", "ask.error"], none: ["info", "clock", "ask.none"] };
       const n = failed ? undefined : notices[st];
       const body = (key: string) => key === "ask.none" ? T("ask.none.body", { max: S.quota.max }) : key === "ask.error" && S.askErrorUnknown ? T("ask.error.unknown.body") : T(key + ".body");
@@ -141,7 +141,7 @@ export function createApp(d: AppDeps) {
       ${st === "empty" ? `<p class="err" id="q-err">${ic("alert")}${T("ask.empty")}</p>` : ""}
       <p class="hint" id="q-hint">${T("ask.hint")}</p>
     </div>
-    ${n ? `<div class="notice notice--${n[0]}" id="q-notice" role="${st === "error" ? "alert" : "status"}">${ic(n[1])}<div><strong>${T(n[2] + ".title")}</strong><p>${body(n[2])}</p>${st === "rephrase" || st === "refused" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged", { n: S.quota.left, max: S.quota.max })}</p>` : ""}</div></div>` : ""}
+    ${n ? `<div class="notice notice--${n[0]}" id="q-notice" role="${st === "error" ? "alert" : "status"}">${ic(n[1])}<div><strong>${T(n[2] + ".title")}</strong><p>${body(n[2])}</p>${st === "rephrase" || st === "refused" || st === "limit" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged", { n: S.quota.left, max: S.quota.max })}</p>` : ""}</div></div>` : ""}
     ${failed ? `<div id="q-notice">${errorNotice("load.error", "retry-load")}</div>` : ""}
     ${busy ? `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("ask.loading")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i></div></div>` : ""}
     <div class="composer-actions">
@@ -169,7 +169,7 @@ export function createApp(d: AppDeps) {
     </div>
   </section>
   <div class="actionbar"><div class="row-wrap">
-    ${S.actionError ? errorNotice("answer.error", "retry-action") : ""}
+    ${S.actionError === "limit" ? `<div class="notice notice--info" role="status">${ic("clock")}<div><strong>${T("model.limit.title")}</strong><p>${T("model.limit.body")}</p></div></div>` : S.actionError ? errorNotice("answer.error", "retry-action") : ""}
     ${S.contestHint ? `<p class="err" role="alert">${ic("info")}${T("answer.contest.none")}</p>` : ""}
     ${allDone && !drafts.length ? `<div class="notice notice--ok" role="status">${ic("check")}<div><p>${T("defence.allClosed")}</p></div></div>` : ""}
     <div class="row">
@@ -369,6 +369,7 @@ export function createApp(d: AppDeps) {
       if (isAuthError(e)) return expired();
       const q = (e as ApiError).body?.quota as Quota | undefined;
       if (q) S.quota = q;
+      if (e instanceof ApiError && e.code === "model_limit") return go({ askStatus: q ? "limit" : "error", askErrorUnknown: !q, focus: "#q-notice" });
       if (e instanceof ApiError && e.status === 429) return go({ askStatus: "none", focus: "#main" });
       // "Non scalata" only when the server confirmed the refund by returning the quota.
       go({ askStatus: "error", askErrorUnknown: !q, focus: "#q-notice" });
@@ -405,8 +406,15 @@ export function createApp(d: AppDeps) {
       drafts.forEach(([, m]) => (m.state = "draft"));
       if (isAuthError(e)) return expired();
       lastAction = contest;
-      go({ thinking: false, actionError: true });
+      go({ thinking: false, actionError: actionFailure(e) });
     }
+  }
+
+  /** Each token is single-use: after a failed defence the server hands back a fresh one for the same state. */
+  function actionFailure(e: unknown): "error" | "limit" {
+    const token = (e as ApiError).body?.token;
+    if (typeof token === "string" && token) S.token = token;
+    return e instanceof ApiError && e.code === "model_limit" ? "limit" : "error";
   }
 
   async function sendInsist(id: number) {
@@ -425,7 +433,7 @@ export function createApp(d: AppDeps) {
       m.state = "insisting"; m.insistText = text;
       if (isAuthError(e)) return expired();
       lastAction = () => sendInsist(id);
-      go({ thinking: false, actionError: true });
+      go({ thinking: false, actionError: actionFailure(e) });
     }
   }
 

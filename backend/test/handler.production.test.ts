@@ -6,13 +6,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockClient } from "aws-sdk-client-mock";
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
-import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { AdminGetUserCommand, CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { GALILEO } from "./helpers.js";
 
 const sm = mockClient(SecretsManagerClient);
 const ddb = mockClient(DynamoDBDocumentClient);
+const cognito = mockClient(CognitoIdentityProviderClient);
 let used = 0;
+const counters = new Map<string, number>();
 let tokenSecretFails = 0;
 let tokenSecretCalls = 0;
 
@@ -39,7 +42,9 @@ afterAll(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
   used = 0; tokenSecretCalls = 0;
-  sm.reset(); ddb.reset();
+  sm.reset(); ddb.reset(); cognito.reset(); counters.clear();
+  cognito.on(AdminGetUserCommand).resolves({ Enabled: true, UserAttributes: [{ Name: "sub", Value: "u1" }, { Name: "identities", Value: JSON.stringify([{ userId: "g1", providerName: "Google" }]) }] });
+  ddb.on(PutCommand).resolves({});
   sm.on(GetSecretValueCommand).callsFake(async ({ SecretId }: { SecretId: string }) => {
     if (SecretId === "arn:openrouter") return { SecretString: "sk-test" };
     tokenSecretCalls++;
@@ -47,11 +52,14 @@ beforeEach(() => {
     return { SecretString: "k".repeat(48) };
   });
   ddb.on(GetCommand).callsFake(async ({ Key }: { Key: { sk: string } }) =>
-    Key.sk === "PROFILE" ? { Item: { consentAt: "2026-11-11T00:00:00Z" } } : { Item: { used } });
-  ddb.on(UpdateCommand).callsFake(async ({ ExpressionAttributeValues: v }: { ExpressionAttributeValues: Record<string, number> }) => {
-    if (v[":one"]) { if (used >= v[":max"]!) throw Object.assign(new Error("ccf"), { name: "ConditionalCheckFailedException" }); used++; }
-    else if (v[":minus"] && used > 0) used--;
-    return { Attributes: { used } };
+    Key.sk === "PROFILE" ? { Item: { consentAt: "2026-11-11T00:00:00Z" } } : { Item: { used: counters.get(Key.sk) ?? 0 } });
+  ddb.on(UpdateCommand).callsFake(async ({ Key, ExpressionAttributeValues: v }: { Key: { sk: string }; ExpressionAttributeValues: Record<string, number> }) => {
+    let n = counters.get(Key.sk) ?? 0;
+    if (v[":one"]) { if (n >= v[":max"]!) throw Object.assign(new Error("ccf"), { name: "ConditionalCheckFailedException" }); n++; }
+    else if (v[":minus"] && n > 0) n--;
+    counters.set(Key.sk, n);
+    if (Key.sk.startsWith("DAY#")) used = n;
+    return { Attributes: { used: n } };
   });
 });
 

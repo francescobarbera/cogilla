@@ -68,20 +68,27 @@ const scriptedFetch = (async (_url: string, init: RequestInit) => {
 const codes = new Map<string, { challenge: string; redirect: string; sub: string }>();
 const issued = new Map<string, Record<string, unknown>>();
 const deletedUsers: string[] = [];
+/** Fake Cognito directory (username -> user); the Google subject stands in for identities[].userId. */
+const users = new Map<string, { sub: string; googleId: string }>();
 function idToken(sub: string) {
   const claims = { sub, "cognito:username": `Google_${sub}`, name: "Francesco Barbera", given_name: "Francesco",
     email: "francesco@example.com", token_use: "id", aud: CLIENT_ID, exp: Math.floor(Date.now() / 1000) + 3600, jti: randomUUID() };
   const tok = ["e30", Buffer.from(JSON.stringify(claims)).toString("base64url"), "sig"].join(".");
   issued.set(tok, claims);
+  users.set(claims["cognito:username"], { sub, googleId: `g-${sub}` });
   return tok;
 }
 
 const store = new MemoryUserStore();
 const handler = createHandler(() => ({
-  store, dailyLimit: 5,
+  store, dailyLimit: 5, modelDailyLimit: 50,
   llm: new OpenRouterClient({ model: "e2e/model", apiKey: async () => FAKE_OPENROUTER_KEY, fetchFn: scriptedFetch }),
   tokenKey: async () => tokenKey,
-  deleteIdentity: async u => { deletedUsers.push(u); }
+  identity: {
+    lookup: async u => users.get(u) ?? null,
+    signOut: async () => {},
+    remove: async u => { deletedUsers.push(u); users.delete(u); }
+  }
 }), CLIENT_ID);
 const tokenKey = randomBytes(32);
 

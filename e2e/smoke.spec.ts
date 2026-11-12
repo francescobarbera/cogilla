@@ -101,7 +101,8 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   const state = await (await request.get("/__e2e/state")).json();
   expect(state.deletedUsers).toHaveLength(1);
   const sub = String(state.deletedUsers[0]).replace(/^Google_/, "");
-  expect(Object.keys(state.counts).filter((k: string) => k.startsWith(sub))).toEqual([]);
+  // The profile goes; the day's counters stay (keyed by a hash of the Google identity) so delete cannot reset the cap
+  expect(Object.entries(state.counts).some(([k, v]) => k.includes("|DAY|") && v === 1)).toBe(true);
   expect(state.consent).not.toContain(sub);
   expect(state.modelAuth).toEqual(["Bearer sk-or-e2e-never-in-browser"]);
   expect(errors).toEqual([]);

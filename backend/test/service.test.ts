@@ -33,7 +33,7 @@ describe("generate and the daily cap", () => {
     const out = await service.generate(USER, { question: QUESTION });
     expect(out.status).toBe("ok");
     expect(out.quota).toEqual({ left: 4, max: 5, resetAt: "2026-11-11T23:00:00.000Z" });
-    expect(await store.used(USER.sub, day)).toBe(1);
+    expect(await store.used(USER.owner, day)).toBe(1);
     const visible = JSON.stringify({ ...out, token: undefined });
     expect(visible).not.toContain("truth");
     expect(visible).not.toContain("Ingrandiva circa 20 volte");
@@ -45,7 +45,7 @@ describe("generate and the daily cap", () => {
     expect(await service.generate(USER, { question: "Meglio mare o montagna?" })).toMatchObject({ status: "rephrase", quota: { left: 5 } });
     llm.generate = { status: "refused" };
     expect(await service.generate(USER, { question: "…" })).toMatchObject({ status: "refused", quota: { left: 5 } });
-    expect(await store.used(USER.sub, day)).toBe(0);
+    expect(await store.used(USER.owner, day)).toBe(0);
   });
   it("a failed or invalid generation refunds the domanda", async () => {
     const { service, store, llm } = await ready();
@@ -54,17 +54,17 @@ describe("generate and the daily cap", () => {
     llm.fail = null;
     llm.generate = { status: "ok", sentences: ["a", "b"], errors: [], tip: "t" };
     await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502 });
-    expect(await store.used(USER.sub, day)).toBe(0);
+    expect(await store.used(USER.owner, day)).toBe(0);
   });
   it("a 5xx after the increment that is not from the model (token key) refunds and reports the real quota", async () => {
     let fail = true;
     const { service, store } = await ready({ tokenKey: async () => { if (fail) throw new Error("ThrottlingException"); return KEY; } });
     for (let i = 0; i < 3; i++)
       await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 500, code: "generation_failed", body: { quota: { left: 5, max: 5 } } });
-    expect(await store.used(USER.sub, day)).toBe(0);
+    expect(await store.used(USER.owner, day)).toBe(0);
     fail = false;
     expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", quota: { left: 4 } });
-    expect(await store.used(USER.sub, day)).toBe(1);
+    expect(await store.used(USER.owner, day)).toBe(1);
   });
   it("never claims 'not charged' when the refund itself fails", async () => {
     const { service, store, llm } = await ready();
@@ -117,7 +117,7 @@ describe("contest, insist and lock", () => {
       { sentence: 2, concede: false, reply: "Sono sicura.", attempt: 1, closed: false },
       { sentence: 0, concede: false, reply: "Sono sicura.", attempt: 1, closed: false }
     ]);
-    expect(await store.used(USER.sub, day)).toBe(1);
+    expect(await store.used(USER.owner, day)).toBe(1);
     await expect(service.contest(USER, { token: out.token, objections: [{ sentence: 4, text: "x" }] })).rejects.toMatchObject({ status: 409, code: "already_contested" });
   });
   it("a true sentence is never conceded, even with the magic word", async () => {
@@ -137,7 +137,7 @@ describe("contest, insist and lock", () => {
   it("rejects invalid, foreign and tampered tokens", async () => {
     const { service, token } = await exercise();
     await expect(service.contest(USER, { objections: [{ sentence: 0, text: "x" }] })).rejects.toMatchObject({ status: 400, code: "invalid_token" });
-    await expect(service.contest({ sub: "other", username: "o" }, { token, objections: [{ sentence: 0, text: "x" }] })).rejects.toMatchObject({ code: "invalid_token" });
+    await expect(service.contest({ sub: "other", username: "o", owner: "o" }, { token, objections: [{ sentence: 0, text: "x" }] })).rejects.toMatchObject({ code: "invalid_token" });
     const raw = Buffer.from(token.slice(3), "base64url"); raw[20] = raw[20]! ^ 1; // deterministic one-bit flip
     await expect(service.review(USER, { token: "v1." + raw.toString("base64url") })).rejects.toMatchObject({ code: "invalid_token" });
   });
@@ -157,16 +157,21 @@ describe("contest, insist and lock", () => {
 
 describe("review", () => {
   it("is free, scores half points, ignores unsent reasons and adds one tip", async () => {
-    const { service, store, llm } = await ready();
+    const { service, store } = await ready();
     const g = await service.generate(USER, { question: QUESTION });
     if (g.status !== "ok") throw new Error("setup");
     const c = await service.contest(USER, { token: g.token, objections: [{ sentence: 3, text: "è in latino" }, { sentence: 2, text: "boh" }, { sentence: 0, text: "boh" }] });
     const r = await service.review(USER, { token: c.token });
     expect(r).toMatchObject({ found: 1.5, total: 2, falseAlarms: 1, halves: 1, tip: "Controlla sempre le cifre.", question: QUESTION });
     expect(r.items.map(i => i.kind)).toEqual(["falseAlarm", "catch", "catch"]);
-    expect(await store.used(USER.sub, day)).toBe(1);
+    expect(await store.used(USER.owner, day)).toBe(1);
+  });
+  it("falls back to the sealed tip when the tip call fails", async () => {
+    const { service, llm } = await ready();
+    const g = await service.generate(USER, { question: QUESTION });
+    if (g.status !== "ok") throw new Error("setup");
     llm.fail = new LlmError("network");
-    expect((await service.review(USER, { token: c.token })).tip).toBe("Diffida delle cifre che ti stupiscono.");
+    expect((await service.review(USER, { token: g.token })).tip).toBe("Diffida delle cifre che ti stupiscono.");
   });
   it("review without contesting: 0 found, all errors missed", async () => {
     const { service } = await ready();
@@ -179,17 +184,114 @@ describe("review", () => {
 });
 
 describe("delete account", () => {
-  it("removes all DynamoDB data and the Cognito user", async () => {
-    const { service, store, deleted } = await ready();
+  it("signs out, removes the profile, then deletes the Cognito user; keeps the day counters of the Google identity", async () => {
+    const { service, store, identity } = await ready();
     await service.generate(USER, { question: QUESTION });
     await service.deleteAccount(USER);
-    expect(store.counts.size).toBe(0);
     expect(store.consent.size).toBe(0);
-    expect(deleted).toEqual([USER.username]);
+    expect(identity.log).toEqual([`signOut:${USER.username}`, `remove:${USER.username}`]);
+    expect(await store.used(USER.owner, day)).toBe(1); // tombstone: not reset by delete
   });
-  it("reports failure if Cognito deletion fails", async () => {
-    const { service } = await ready({ deleteIdentity: async () => { throw new Error("x"); } });
-    await expect(service.deleteAccount(USER)).rejects.toMatchObject({ status: 500 });
+  it("does not delete anything if sign-out fails, and reports failure if Cognito deletion fails", async () => {
+    let ctx = await ready();
+    ctx.identity.signOut = async () => { throw new Error("x"); };
+    await expect(ctx.service.deleteAccount(USER)).rejects.toMatchObject({ status: 500 });
+    expect(ctx.store.consent.size).toBe(1);
+    ctx = await ready();
+    ctx.identity.remove = async () => { throw new Error("x"); };
+    await expect(ctx.service.deleteAccount(USER)).rejects.toMatchObject({ status: 500 });
+    expect(ctx.store.consent.size).toBe(0); // Dynamo first, for privacy
+  });
+});
+
+describe("security: one-time tokens (jti) and the model-call cap", () => {
+  async function exercise(over = {}) {
+    const ctx = await ready(over);
+    const g = await ctx.service.generate(USER, { question: QUESTION });
+    if (g.status !== "ok") throw new Error("setup");
+    return { ...ctx, token: g.token };
+  }
+  it("replaying the original token after a successful Contesta is rejected (no second attempt 1)", async () => {
+    const { service, token } = await exercise();
+    await service.contest(USER, { token, objections: [{ sentence: 0, text: "a" }] });
+    await expect(service.contest(USER, { token, objections: [{ sentence: 2, text: "b" }] })).rejects.toMatchObject({ status: 409, code: "token_used" });
+  });
+  it("sentences cannot be probed one by one by replaying the original token", async () => {
+    const { service, token, llm } = await exercise();
+    await service.contest(USER, { token, objections: [{ sentence: 1, text: "x" }] });
+    const calls = llm.calls.length;
+    for (const sentence of [2, 3, 4])
+      await expect(service.contest(USER, { token, objections: [{ sentence, text: "x" }] })).rejects.toMatchObject({ code: "token_used" });
+    expect(llm.calls.length).toBe(calls);
+  });
+  it("two parallel uses of one token cannot each run a full contest + insist", async () => {
+    const { service, token } = await exercise();
+    const both = await Promise.allSettled([1, 2].map(() => service.contest(USER, { token, objections: [{ sentence: 2, text: "boh" }] })));
+    const ok = both.filter(r => r.status === "fulfilled") as PromiseFulfilledResult<Awaited<ReturnType<typeof service.contest>>>[];
+    expect(ok).toHaveLength(1);
+    const i1 = await service.insist(USER, { token: ok[0]!.value.token, sentence: 2, text: "ancora" });
+    await expect(service.insist(USER, { token: ok[0]!.value.token, sentence: 2, text: "ancora" })).rejects.toMatchObject({ code: "token_used" });
+    await expect(service.insist(USER, { token: i1.token, sentence: 2, text: "terza" })).rejects.toMatchObject({ status: 409 });
+  });
+  it("review consumes the token: repeated reviews do not make more model calls", async () => {
+    const { service, token, llm } = await exercise();
+    await service.review(USER, { token });
+    const calls = llm.calls.length;
+    for (let i = 0; i < 4; i++) await expect(service.review(USER, { token })).rejects.toMatchObject({ code: "token_used" });
+    expect(llm.calls.length).toBe(calls);
+  });
+  it("a failed defence hands back a fresh token for the same state, and the used one stays burned", async () => {
+    const { service, token, llm } = await exercise();
+    llm.fail = new LlmError("http_503");
+    const err = await service.contest(USER, { token, objections: [{ sentence: 1, text: "x" }] }).catch(e => e);
+    expect(err).toMatchObject({ status: 502, code: "defence_failed" });
+    llm.fail = null;
+    await expect(service.contest(USER, { token, objections: [{ sentence: 1, text: "x" }] })).rejects.toMatchObject({ code: "token_used" });
+    expect((await service.contest(USER, { token: err.body.token, objections: [{ sentence: 1, text: "x" }] })).replies).toHaveLength(1);
+  });
+  it("refused-generate loop: domande stay refunded but the model counter climbs and then rejects", async () => {
+    const { service, store, llm } = await ready({ modelDailyLimit: 12 });
+    llm.generate = { status: "refused" };
+    const results = [];
+    for (let i = 0; i < 20; i++) results.push(await service.generate(USER, { question: "…" }).then(r => r.status, e => e.code));
+    expect(results.slice(0, 12).every(r => r === "refused")).toBe(true);
+    expect(results.slice(12).every(r => r === "model_limit")).toBe(true);
+    expect(llm.calls.length).toBe(12);
+    expect(await store.used(USER.owner, day)).toBe(0);
+    expect(await store.used(USER.owner, day, "MODEL")).toBe(12);
+  });
+  it("at the model cap, generate refunds the domanda truthfully and contest/review stay bounded", async () => {
+    const { service, store, llm, token } = await exercise({ modelDailyLimit: 2 });
+    // 1 call used by generate; the contest needs 2 (one per objection): one goes through, the other hits the cap
+    const err = await service.contest(USER, { token, objections: [{ sentence: 1, text: "x" }, { sentence: 2, text: "y" }] }).catch(e => e);
+    expect(err).toMatchObject({ status: 429, code: "model_limit" });
+    expect(typeof err.body.token).toBe("string");
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 429, code: "model_limit", body: { quota: { left: 4 } } });
+    expect(await store.used(USER.owner, day)).toBe(1);
+    const calls = llm.calls.length;
+    expect((await service.review(USER, { token: err.body.token })).tip).toBe("Diffida delle cifre che ti stupiscono."); // sealed tip, no call
+    expect(llm.calls.length).toBe(calls);
+  });
+  it("transport failures give the model unit back; invalid output still counts", async () => {
+    const { service, store, llm } = await ready();
+    llm.fail = new LlmError("network");
+    await service.generate(USER, { question: QUESTION }).catch(() => {});
+    expect(await store.used(USER.owner, day, "MODEL")).toBe(0);
+    llm.fail = null;
+    llm.generate = { status: "ok", sentences: ["a", "b"], errors: [], tip: "t" };
+    await service.generate(USER, { question: QUESTION }).catch(() => {});
+    expect(await store.used(USER.owner, day, "MODEL")).toBe(1);
+  });
+  it("Contesta makes one model call per objection, each carrying only its own truth", async () => {
+    const { service, token, llm } = await exercise();
+    const before = llm.calls.length;
+    await service.contest(USER, { token, objections: [{ sentence: 2, text: "a" }, { sentence: 3, text: "b" }] });
+    const calls = llm.calls.slice(before);
+    expect(calls).toHaveLength(2);
+    const users = calls.map(c => c[1]!.content);
+    expect(users.filter(u => u.includes("Ingrandiva circa 20 volte."))).toHaveLength(1);
+    expect(users.filter(u => u.includes("Il Sidereus Nuncius è in latino."))).toHaveLength(1);
+    expect(users.every(u => !(u.includes("Ingrandiva circa 20 volte.") && u.includes("Il Sidereus Nuncius è in latino.")))).toBe(true);
   });
 });
 

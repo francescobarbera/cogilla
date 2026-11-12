@@ -4,7 +4,7 @@ import { parseJsonObject } from "../src/openrouter.js";
 import type { Exercise } from "../src/exercise.js";
 import { GALILEO } from "./helpers.js";
 
-const ex: Exercise = { id: "x", question: "Q", sentences: GALILEO.sentences, errors: GALILEO.errors as Exercise["errors"], tip: "t", contested: {} };
+const ex: Exercise = { id: "x", jti: "j", question: "Q", sentences: GALILEO.sentences, errors: GALILEO.errors as Exercise["errors"], tip: "t", contested: {} };
 
 describe("generate output validation", () => {
   it("accepts a valid answer with 1–3 errors", () => {

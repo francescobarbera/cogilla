@@ -9,6 +9,8 @@ export interface Contested { attempts: number; conceded: boolean }
 /** Everything the server needs between calls. It only ever travels inside the sealed token. */
 export interface Exercise {
   id: string;
+  /** One-time id of this sealed state: rotated on every reseal, and denylisted once used. */
+  jti: string;
   question: string;
   sentences: string[];
   errors: PlantedError[];
