@@ -23,7 +23,20 @@ describe("consent", () => {
     await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 403, code: "consent_required" });
     expect((await service.me(USER)).consented).toBe(false);
     await service.consent(USER, { accepted: true });
-    expect(await service.me(USER)).toEqual({ consented: true, quota: { left: 5, max: 5, resetAt: "2026-11-11T23:00:00.000Z" } });
+    expect(await service.me(USER)).toEqual({ consented: true, privacyUpdated: false, quota: { left: 5, max: 5, resetAt: "2026-11-11T23:00:00.000Z" } });
+  });
+});
+
+describe("notice of a new privacy text", () => {
+  it("is asked for until seen, never blocks the API, and cannot stand in for the consent", async () => {
+    const { service, store } = makeService();
+    await expect(service.consent(USER, { seen: true })).rejects.toMatchObject({ status: 403, code: "consent_required" });
+    await service.consent(USER, { accepted: true });
+    store.unseen.add(USER.sub);
+    expect(await service.me(USER)).toMatchObject({ consented: true, privacyUpdated: true });
+    expect((await service.generate(USER, { question: QUESTION })).status).toBe("ok");
+    await service.consent(USER, { seen: true });
+    expect(await service.me(USER)).toMatchObject({ consented: true, privacyUpdated: false });
   });
 });
 

@@ -11,15 +11,16 @@ import it_ from "../../design/i18n/it.json";
 const quota = (left: number, max = 5) => ({ left, max, resetAt: "2026-11-11T23:00:00.000Z" });
 const SENTENCES = ["Galileo puntò un cannocchiale.", "Ingrandiva mille volte.", "Il libro era in italiano.", "Chiamò le lune Medicee."];
 
-function setup(opts: { logged?: boolean; consented?: boolean; left?: number; max?: number; flash?: "loggedOut" | "deleted" | null } = {}) {
+function setup(opts: { logged?: boolean; consented?: boolean; privacyUpdated?: boolean; left?: number; max?: number; flash?: "loggedOut" | "deleted" | null } = {}) {
   document.body.innerHTML = `<div id="app"></div><div id="live"></div>`;
   const auth: Auth = {
     session: () => opts.logged === false ? null : { idToken: "tok", sub: "s", name: "Francesco Barbera", givenName: "Francesco", email: "f@example.com", exp: 9e9 },
     login: vi.fn(async () => {}), completeLogin: vi.fn(async () => false), logout: vi.fn(), takeFlash: () => opts.flash ?? null
   };
   const api = {
-    me: vi.fn(async () => ({ consented: opts.consented ?? true, quota: quota(opts.left ?? opts.max ?? 5, opts.max ?? 5) })),
+    me: vi.fn(async () => ({ consented: opts.consented ?? true, privacyUpdated: opts.privacyUpdated ?? false, quota: quota(opts.left ?? opts.max ?? 5, opts.max ?? 5) })),
     consent: vi.fn(async () => {}),
+    privacySeen: vi.fn(async () => {}),
     generate: vi.fn(async (): Promise<Generated> => ({ status: "ok", sentences: SENTENCES, token: "t1", quota: quota((opts.left ?? 5) - 1) })),
     contest: vi.fn(async (_t: string, objections: { sentence: number; text: string }[]) => ({
       token: "t2",
@@ -482,8 +483,8 @@ describe("copy review 12/11/2026: singular keys, insist empty error, short no-ch
       "review.reasonOther": "Frase scelta bene, motivo sbagliato",
       "review.halfNote": "Frase scelta bene ma motivo sbagliato: vale mezzo."
     });
-    // 162 approved keys, plus the progress page and the pagella
-    expect(Object.keys(it_)).toHaveLength(221);
+    // 162 approved keys, plus the progress page, the pagella and the privacy notice
+    expect(Object.keys(it_)).toHaveLength(225);
   });
   it("header aria uses the singular at 1 domanda left and the plural otherwise", async () => {
     await setup({ left: 1 }).app.start();
@@ -588,6 +589,31 @@ describe("Cogilla visual identity", () => {
     expect(it_["landing.demo.sentence"]).toContain(it_["landing.demo.wrong"]);
     expect($(".demo mark")!.textContent).toBe(it_["landing.demo.wrong"]);
     expect($(".demo .sentence")!.textContent).toBe(it_["landing.demo.sentence"]);
+  });
+});
+
+describe("notice of a new privacy text", () => {
+  it("comes before the question for users who accepted an earlier text, links to privacy, and goes away", async () => {
+    const { app, api } = setup({ privacyUpdated: true });
+    await app.start();
+    expect($("h1")!.textContent).toBe(it_["news.title"]);
+    expect(text()).toContain("Mai le tue domande");
+    $("[data-act=privacy]")!.click();
+    expect($("h1")!.textContent).toBe("Privacy");
+    $("[data-act=back]")!.click();
+    $("[data-act=news-seen]")!.click();
+    expect(api.privacySeen).toHaveBeenCalledTimes(1);
+    expect(api.consent).not.toHaveBeenCalled();
+    expect($("#q")).not.toBeNull();
+  });
+  it("a failed save does not block the game; new users see the consent instead", async () => {
+    const { app, api } = setup({ privacyUpdated: true });
+    api.privacySeen.mockRejectedValueOnce(new ApiError(0, "network"));
+    await app.start();
+    $("[data-act=news-seen]")!.click(); await flush();
+    expect($("#q")).not.toBeNull();
+    await setup({ consented: false, privacyUpdated: true }).app.start();
+    expect($("#consent")).not.toBeNull();
   });
 });
 

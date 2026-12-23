@@ -56,6 +56,7 @@ Model calls per exercise: 1 generate (1 credit) + up to 2 defence rounds per obj
 - Progress per trick type.
 - Prize for a won week: a "pagella" PNG with no name and no question, to keep or share.
 - No competition between users. Only numbers are stored.
+- Users who accepted an earlier privacy text see a one-time notice of what is now stored.
 
 ## Decided
 

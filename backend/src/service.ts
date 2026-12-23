@@ -44,13 +44,19 @@ export class Service {
     return { left: Math.max(0, this.d.dailyLimit - used), max: this.d.dailyLimit, resetAt: nextRomeMidnight(at).toISOString() };
   }
 
-  async me(u: User): Promise<{ consented: boolean; quota: Quota }> {
+  async me(u: User): Promise<{ consented: boolean; privacyUpdated: boolean; quota: Quota }> {
     const at = this.now();
-    const [consented, used] = await Promise.all([this.d.store.hasConsent(u.sub), this.d.store.used(u.owner, romeDay(at))]);
-    return { consented, quota: this.quotaFrom(used, at) };
+    const [consented, privacyUpdated, used] = await Promise.all([this.d.store.hasConsent(u.sub), this.d.store.privacyUnseen(u.sub), this.d.store.used(u.owner, romeDay(at))]);
+    return { consented, privacyUpdated, quota: this.quotaFrom(used, at) };
   }
 
   async consent(u: User, body: unknown): Promise<{ consented: true }> {
+    // Seeing the notice of a new privacy text is not a new acceptance: it needs an existing one.
+    if ((body as { seen?: unknown })?.seen === true) {
+      await this.requireConsent(u);
+      await this.d.store.savePrivacySeen(u.sub);
+      return { consented: true };
+    }
     if ((body as { accepted?: unknown })?.accepted !== true) throw new ApiError(400, "consent_required");
     await this.d.store.saveConsent(u.sub, this.now());
     return { consented: true };

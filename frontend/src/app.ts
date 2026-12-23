@@ -17,7 +17,7 @@ const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", 
 const ic = (n: string, label?: string) => `<svg class="icon" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}><use href="#i-${n}"/></svg>`;
 const PH = [1, 2, 3, 4, 5].map(n => T("ask.placeholder." + n));
 
-type Screen = "landing" | "consent" | "ask" | "answer" | "review" | "progress" | "privacy" | "blocked";
+type Screen = "landing" | "consent" | "news" | "ask" | "answer" | "review" | "progress" | "privacy" | "blocked";
 type AskStatus = "idle" | "empty" | "loading" | "rephrase" | "refused" | "error" | "none" | "limit";
 type MarkState = "draft" | "pending" | "defended" | "insisting" | "conceded" | "closed" | "gaveup";
 interface Round { user: string; ai: string; verdict: "concede" | "defend" }
@@ -143,6 +143,17 @@ export function createApp(d: AppDeps) {
   </div>
 </main>`;
     },
+
+    news: () => `
+<main id="main" class="wrap view" tabindex="-1">
+  <div class="card consent">
+    ${cogilla("base", { cls: "cogilla--card" })}
+    <h1 class="consent-title">${T("news.title")}</h1>
+    <p>${T("news.body")}</p>
+    <p class="hint">${T("news.privacy", { privacy: `<a href="#privacy" data-act="privacy">${T("consent.privacy")}</a>` })}</p>
+    <button class="btn btn-primary btn-block" type="button" data-act="news-seen">${T("news.ok")}</button>
+  </div>
+</main>`,
 
     ask: () => {
       const failed = S.loadError, none = !failed && S.quota.left === 0, st: AskStatus = none ? "none" : S.askStatus, busy = st === "loading";
@@ -427,7 +438,7 @@ export function createApp(d: AppDeps) {
       storage.removeItem(REAUTH_KEY);
       S.quota = me.quota;
       S.loadError = false;
-      S.prev = me.consented || consentJustSaved ? "ask" : "consent";
+      S.prev = consentJustSaved ? "ask" : !me.consented ? "consent" : me.privacyUpdated ? "news" : "ask";
       if (anchor) return go({ screen: "privacy", focus: "#" + anchor });
       return go({ screen: S.prev, askStatus: "idle", focus: S.prev === "ask" ? "#q" : "#main" });
     } catch (e) {
@@ -618,6 +629,8 @@ export function createApp(d: AppDeps) {
       case "day": return go({ day: el.dataset.day!, toast: null, focus: `[data-day="${el.dataset.day}"]` });
       case "pagella-save": void exportPagella(false); return;
       case "pagella-share": void exportPagella(true); return;
+      // If saving fails the notice comes back next time: it never stands between the user and the game.
+      case "news-seen": api.privacySeen().catch(() => {}); return go({ screen: "ask", askStatus: "idle", focus: "#q" });
       case "retry-load": void loadMe(); return;
       case "new": return go({ screen: "ask", askText: "", askStatus: "idle", marks: {}, token: "", review: null, question: "", sentences: [], focus: "#q" });
     }

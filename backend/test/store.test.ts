@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { mockClient } from "aws-sdk-client-mock";
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
-import { BatchWriteCommand, DynamoDBDocumentClient, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { PRIVACY_VERSION } from "../src/config.js";
 import { DynamoUserStore, MemoryUserStore } from "../src/store.js";
 
 const ddb = mockClient(DynamoDBDocumentClient);
@@ -58,6 +59,28 @@ describe("DynamoUserStore daily counter", () => {
     await new DynamoUserStore("t").deleteAll("u1");
     const keys = ddb.commandCalls(BatchWriteCommand).flatMap(c => (c.args[0].input.RequestItems!.t as { DeleteRequest: { Key: unknown } }[]).map(r => r.DeleteRequest.Key));
     expect(keys).toEqual([{ pk: "USER#u1", sk: "PROFILE" }, { pk: "USER#u1", sk: "DAY#2026-11-11" }]);
+  });
+});
+
+describe("DynamoUserStore privacy notice", () => {
+  it("is unseen only for an earlier acceptance without the current version", async () => {
+    const s = new DynamoUserStore("t"), consentAt = "2026-11-12T10:00:00.000Z";
+    for (const [item, unseen] of [
+      [undefined, false],
+      [{ consentAt, consentVersion: "2026-11-11" }, true],
+      [{ consentAt, consentVersion: "2026-11-11", privacySeen: PRIVACY_VERSION }, false],
+      [{ consentAt, consentVersion: PRIVACY_VERSION }, false]
+    ] as const) {
+      ddb.on(GetCommand).resolves({ Item: item });
+      expect(await s.privacyUnseen("u1")).toBe(unseen);
+    }
+  });
+  it("keeps the original acceptance when the notice is seen", async () => {
+    ddb.on(UpdateCommand).resolves({});
+    await new DynamoUserStore("t").savePrivacySeen("u1");
+    const input = ddb.commandCalls(UpdateCommand)[0]!.args[0].input;
+    expect(input.Key).toEqual({ pk: "USER#u1", sk: "PROFILE" });
+    expect(input.UpdateExpression).toBe("SET privacySeen = :version");
   });
 });
 

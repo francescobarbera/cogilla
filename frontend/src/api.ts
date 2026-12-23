@@ -28,8 +28,10 @@ export class ApiError extends Error {
 }
 
 export interface Api {
-  me(): Promise<{ consented: boolean; quota: Quota }>;
+  /** `privacyUpdated`: the terms were accepted before the current privacy text, and its notice has not been seen. */
+  me(): Promise<{ consented: boolean; privacyUpdated?: boolean; quota: Quota }>;
   consent(): Promise<void>;
+  privacySeen(): Promise<void>;
   generate(question: string): Promise<Generated>;
   contest(token: string, objections: { sentence: number; text: string }[]): Promise<{ replies: DefenceReply[]; token: string }>;
   insist(token: string, sentence: number, text: string): Promise<{ reply: DefenceReply; token: string }>;
@@ -59,6 +61,7 @@ export function createApi(cfg: AppConfig, idToken: () => string | null, fetchFn:
   return {
     me: () => call("GET", "/me"),
     consent: () => call<unknown>("POST", "/consent", { accepted: true }).then(() => undefined),
+    privacySeen: () => call<unknown>("POST", "/consent", { seen: true }).then(() => undefined),
     generate: question => call("POST", "/exercise", { question }),
     contest: (token, objections) => call("POST", "/contest", { token, objections }),
     insist: (token, sentence, text) => call("POST", "/insist", { token, sentence, text }),
