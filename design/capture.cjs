@@ -4,7 +4,7 @@ const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js', { paths: ['/h
 const STATES = process.argv[2] ? process.argv[2].split(',') : null;
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
-  const out = '/workspace/deficienza-artificiale/design/screenshots';
+  const out = __dirname + '/screenshots';
   const report = {};
   const p0 = await b.newPage(); await p0.goto('http://127.0.0.1:47391/index.html?shot');
   const keys = STATES || await p0.$$eval('#mock-list a', as => as.map(a => a.getAttribute('href').slice(3)));

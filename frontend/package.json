@@ -9,7 +9,7 @@
     "build": "vite build"
   },
   "devDependencies": {
-    "jsdom": "^25.0.1",
-    "vite": "^6.0.3"
+    "jsdom": "^31.3.0",
+    "vite": "^8.4.5"
   }
 }

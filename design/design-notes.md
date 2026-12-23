@@ -3,7 +3,7 @@
 **Mock:** `index.html`, plus `styles.css`, `app.js`, `strings.js` (the catalogue) and `data.js` (example content). It is clickable end to end: landing → consent → ask → answer/mark → contest/defence → review → new question.
 **Every state** is reachable from the "Stati del mock" chip (bottom left) or directly with `index.html#s=<state>`. Add `?shot` to hide the chip.
 **Serve it locally:** `cd design && python3 -m http.server 47391 --bind 127.0.0.1`, then open `/index.html`. It also works from `file://`.
-**Screenshots:** `screenshots/<state>-390.png` and `screenshots/<state>-1280.png` (25 states × 2), plus `extra-*`. Regenerate them with `node capture.cjs`. Keyboard smoke test: `node kbd.cjs`.
+**Screenshots:** not committed. `node capture.cjs` writes `screenshots/<state>-390.png` and `screenshots/<state>-1280.png` (25 states × 2). Keyboard smoke test: `node kbd.cjs`.
 
 ## Identity
 
