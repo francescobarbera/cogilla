@@ -9,7 +9,7 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("L’AI che sbaglia apposta. Tu la smascheri.");
-  await expect(page.locator(".l-name")).toHaveText("Deficienza Artificiale");
+  await expect(page.locator(".l-name")).toHaveText("Cogilla");
   await expect(page.locator("input[type=password], input[type=email]")).toHaveCount(0);
   await shot(page, "landing");
   await page.getByRole("button", { name: "Continua con Google" }).click();

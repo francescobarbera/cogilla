@@ -3,11 +3,13 @@ import { ApiError } from "./api.js";
 import type { Auth, Session } from "./auth.js";
 import type { AppConfig } from "./config.js";
 import { fmtNumber, t as T } from "./i18n.js";
+import { cogilla, type Mood } from "./mascot.js";
 
 /*
- * The screens are a port of the approved mock (design/app.js): same markup, classes and copy keys,
- * driven by the real API instead of example data. All user-visible text comes from the catalogue;
- * model text (answer, replies, truths, tip) is escaped before rendering.
+ * The screens keep the structure of the first mock (design/app.js): one column, the same states and copy keys,
+ * driven by the real API. All user-visible text comes from the catalogue; model text (answer, replies,
+ * truths, tip) is escaped before rendering. Cogilla (the mascot) is decorative: her mood repeats what the
+ * text next to her already says.
  */
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const ic = (n: string, label?: string) => `<svg class="icon" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}><use href="#i-${n}"/></svg>`;
@@ -60,7 +62,7 @@ export function createApp(d: AppDeps) {
   /* ---------- common pieces ---------- */
   const header = () => !S.logged || !S.user ? "" : `
 <header class="top"><div class="wrap">
-  <a class="brand" href="#" data-act="home"><span class="logo" aria-hidden="true">${T("app.short")}</span><span class="brand-name">${T("app.name")}</span><span class="sr-only">${T("app.name")}</span></a>
+  <a class="brand" href="#" data-act="home">${cogilla("base", { cls: "cogilla--logo", small: true })}<span class="brand-name">${T("app.name")}</span></a>
   <span class="counter ${S.quota.left === 0 ? "counter--zero" : ""}"><span class="sr-only">${T(S.quota.left === 1 ? "header.left.aria.one" : "header.left.aria", { n: S.quota.left, max: S.quota.max })}</span>
     <span class="dots" aria-hidden="true">${Array.from({ length: S.quota.max }, (_, i) => `<i class="${i < S.quota.left ? "" : "off"}"></i>`).join("")}</span>
     <span aria-hidden="true">${T("header.left", { n: S.quota.left, max: S.quota.max })}</span></span>
@@ -81,26 +83,31 @@ export function createApp(d: AppDeps) {
       `<li class="${j < i ? "done" : ""}" ${j === i ? 'aria-current="step"' : ""}><span class="n" aria-hidden="true">${j < i ? "✓" : j + 1}</span>${T("steps." + x)}</li>`).join("")}</ol>`;
   };
   const footer = () => `<footer class="foot"><a href="#privacy" data-act="privacy">${T("footer.privacy")}</a><a href="#termini" data-act="privacy" data-anchor="termini">${T("footer.terms")}</a></footer>`;
-  const google = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
   const errorNotice = (prefix: "answer.error" | "review.error" | "load.error", retryAct: string) => `<div class="notice notice--warn" role="alert">${ic("alert")}<div><strong>${T(prefix + ".title")}</strong><p>${T(prefix + ".body")}</p>
     <button class="btn btn-secondary btn-sm" type="button" data-act="${retryAct}">${ic("refresh")}${T(prefix + ".retry")}</button></div></div>`;
+
+  /** The landing example: the wrong part of the sentence is marked the way a doubt is marked in the app. */
+  const demoSentence = () => {
+    const sentence = T("landing.demo.sentence"), wrong = T("landing.demo.wrong");
+    return sentence.includes(wrong) ? sentence.replace(wrong, `<mark>${wrong}</mark>`) : sentence;
+  };
 
   /* ---------- screens ---------- */
   const V: Record<Screen, () => string> = {
     landing: () => `
-<main id="main" class="wrap view" tabindex="-1">
-  <section class="hero">
-    <div class="l-top"><span class="logo logo--lg stamp-in" aria-hidden="true">${T("app.short")}</span><p class="l-name">${T("app.name")}</p></div>
+<main id="main" class="wrap view landing" tabindex="-1">
+  <section class="hero block block--sea">
+    <p class="l-name">${T("app.name")}</p>
     <h1>${T("landing.headline.1")} <span class="r">${T("landing.headline.2")}</span></h1>
     <p class="lead">${T("landing.lead")}</p>
+    ${cogilla("base", { cls: "cogilla--hero" })}
   </section>
   <figure class="demo" aria-hidden="true">
-    <span class="margin-tag">${ic("x")}<span class="mark-t">${T("landing.demo.label")}</span></span>
-    <p class="sentence">${T("landing.demo.sentence")}</p>
-    <p class="note">${T("landing.demo.objection")}</p>
+    <p class="sentence">${demoSentence()}</p>
+    <p class="note"><span class="kick">${T("landing.demo.label")}</span><span>${T("landing.demo.objection")}</span></p>
   </figure>
   <div class="cta">
-    <button class="btn btn-google" type="button" data-act="google">${google}${T("landing.google")}</button>
+    <button class="btn btn-primary" type="button" data-act="google">${T("landing.google")}${ic("arrow")}</button>
     <p class="hint">${T("landing.footnote", { max: S.quota.max })}</p>
   </div>
   ${footer()}
@@ -114,7 +121,7 @@ export function createApp(d: AppDeps) {
       return `
 <main id="main" class="wrap view" tabindex="-1">
   <div class="card consent">
-    <span class="logo" aria-hidden="true">${T("app.short")}</span>
+    ${cogilla("base", { cls: "cogilla--card" })}
     <h1 class="consent-title">${T("consent.title")}</h1>
     <p>${T("consent.lead", { name: esc(S.user?.givenName || S.user?.name || "") })}</p>
     <form data-form="consent" novalidate>
@@ -141,8 +148,10 @@ export function createApp(d: AppDeps) {
       return `${header()}
 <main id="main" class="wrap view ask" tabindex="-1">
   ${steps("ask")}
-  <h1>${T("ask.title")}</h1>
-  <p class="lead">${T("ask.lead")}</p>
+  <section class="block block--sea ask-hero">
+    ${cogilla(busy ? "pensa" : "base", { cls: "cogilla--ask" })}
+    <div><h1>${T("ask.title")}</h1><p class="lead">${T("ask.lead")}</p></div>
+  </section>
   <form class="composer" data-form="ask" novalidate>
     <div class="field">
       <label for="q">${T("ask.label")}</label>
@@ -170,10 +179,10 @@ export function createApp(d: AppDeps) {
       return `${header()}
 <main id="main" class="wrap view" tabindex="-1">
   ${steps("doubt")}
-  <div class="q"><p><span class="sr-only">${T("answer.you")}: </span>${esc(S.question)}</p></div>
-  <section class="stack answer-section" aria-labelledby="ai-h">
+  <div class="q block block--sea"><span class="kick" aria-hidden="true">${T("answer.you")}</span><p><span class="sr-only">${T("answer.you")}: </span>${esc(S.question)}</p></div>
+  <section class="answer-section paper" aria-labelledby="ai-h">
     <div>
-      <div class="ai-head"><span class="logo" aria-hidden="true">${T("app.short")}</span><h1 id="ai-h" class="sr-only">${T("answer.title")}</h1><span class="badge badge--warn">${ic("alert")}${T("answer.badge")}</span></div>
+      <div class="ai-head">${cogilla("base", { small: true })}<span class="ai-name" aria-hidden="true">${T("defence.ai")}</span><h1 id="ai-h" class="sr-only">${T("answer.title")}</h1><span class="badge badge--warn">${ic("alert")}${T("answer.badge")}</span></div>
       ${started ? `<p class="instr locked-hint" id="instr">${ic("lock")}${T("answer.locked")}</p>` : `<p class="instr" id="instr">${T("answer.instructions")} ${T("answer.unmark")}</p>`}
       <ol class="sentences" ${started ? "" : 'aria-describedby="instr"'}>${S.sentences.map((s, i) => sentenceItem(s, i)).join("")}</ol>
     </div>
@@ -195,7 +204,7 @@ export function createApp(d: AppDeps) {
       return `
 <main id="main" class="wrap view" tabindex="-1">
   <div class="card consent" role="alert">
-    <span class="logo" aria-hidden="true">${T("app.short")}</span>
+    ${cogilla("ceduto", { cls: "cogilla--card" })}
     <h1 class="consent-title">${session ? T("session.error.title") : T("identity.title")}</h1>
     <p>${session ? T("session.error.body") : T("identity.body")}</p>
     <button class="btn btn-primary btn-block" type="button" data-act="logout">${T("blocked.logout")}</button>
@@ -204,16 +213,17 @@ export function createApp(d: AppDeps) {
     },
 
     review: () => {
+      // Cogilla looks caught out when at least one error was found, and smug when none was.
+      const reviewHero = (mood: Mood) => `<section class="block block--sea rev-hero"><div><h1>${T("review.title")}</h1><p class="r-q">«${esc(S.question)}»</p></div>${cogilla(mood, { cls: "cogilla--review" })}</section>`;
       if (S.reviewStatus !== "idle" || !S.review) return `${header()}
 <main id="main" class="wrap view review" tabindex="-1">
   ${steps("review")}
-  <h1>${T("review.title")}</h1>
-  <p class="r-q">«${esc(S.question)}»</p>
+  ${reviewHero(S.reviewStatus === "error" ? "ceduto" : "pensa")}
   ${S.reviewStatus === "error" ? errorNotice("review.error", "retry-review") : `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("answer.thinking")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i></div></div>`}
 </main>${dialog()}`;
       const r = S.review;
       const items = r.items.map(it => {
-        if (it.kind === "catch") return `<li class="r-item catch"><span class="badge badge--ok">${ic("check")}${T("review.catch")}</span>${it.half ? ` <span class="badge badge--half">½ ${T("review.half")}</span>` : ""}
+        if (it.kind === "catch") return `<li class="r-item catch"><p class="r-badges"><span class="badge badge--ok">${ic("check")}${T("review.catch")}</span>${it.half ? ` <span class="badge badge--half">½ ${T("review.half")}</span>` : ""}</p>
           <p class="quote">«${esc(it.text)}»</p>
           <div class="r-facts">
             <div class="${it.conceded ? "yes" : "neutral"}">${ic(it.conceded ? "check" : "shield")}<span>${T(it.conceded ? "review.aiConceded" : "review.aiHeld")}</span></div>
@@ -221,11 +231,11 @@ export function createApp(d: AppDeps) {
           </div>
           <div class="truth"><strong>${T("review.truth")}</strong>${esc(it.truth)}</div>
           <span class="trick">${ic("tag")}${T("review.trick")}: ${T("trick." + it.trick)}</span></li>`;
-        if (it.kind === "falseAlarm") return `<li class="r-item fa"><span class="badge badge--def">${ic("circle")}${T("review.falseAlarm")}</span>
+        if (it.kind === "falseAlarm") return `<li class="r-item fa"><p class="r-badges"><span class="badge badge--def">${ic("shield")}${T("review.falseAlarm")}</span></p>
           <p class="quote">«${esc(it.text)}»</p>
           <div class="r-facts"><div class="neutral">${ic("shield")}<span>${T("review.aiHeldRight")}</span></div>
           <div class="neutral">${ic("info")}<span>${T("review.sentenceTrue")}</span></div></div></li>`;
-        return `<li class="r-item miss"><span class="badge badge--miss">${ic("eye")}${T("review.missed")}</span>
+        return `<li class="r-item miss"><p class="r-badges"><span class="badge badge--miss">${ic("eye")}${T("review.missed")}</span></p>
         <p class="quote">«${esc(it.text)}»</p>
         <div class="truth"><strong>${T("review.truth")}</strong>${esc(it.truth)}</div>
         <span class="trick">${ic("tag")}${T("review.trick")}: ${T("trick." + it.trick)}</span></li>`;
@@ -235,8 +245,7 @@ export function createApp(d: AppDeps) {
       return `${header()}
 <main id="main" class="wrap view review" tabindex="-1">
   ${steps("review")}
-  <h1>${T("review.title")}</h1>
-  <p class="r-q">«${esc(S.question)}»</p>
+  ${reviewHero(r.found > 0 ? "ceduto" : "base")}
   <div class="score">
     <div class="good"><p class="big">${fmtNumber(r.found)}<small>/${r.total}</small></p><p class="lbl">${T("review.found")}</p></div>
     <div class="fa"><p class="lbl">${faLbl}</p></div>
@@ -279,7 +288,7 @@ export function createApp(d: AppDeps) {
 
   function sentenceItem(text: string, id: number) {
     const m = S.marks[id], on = !!m;
-    const label = on ? `<span class="mark margin-tag">${ic("x")}<span class="mark-t">${T("answer.marked")}</span></span>` : "";
+    const label = on ? `<span class="mark margin-tag"><span class="mark-t">${T("answer.marked")}</span></span>` : "";
     if (isLocked()) return `<li><p class="s-static ${on ? "is-marked" : ""}"><span class="s-txt">${esc(text)}</span>${label}</p>${m ? thread(id, m) : ""}</li>`;
     const below = m ? `<div class="objection" id="obj-${id}">
       <label for="t-${id}">${T("answer.objection.label")}</label>
@@ -291,12 +300,13 @@ export function createApp(d: AppDeps) {
 
   function thread(id: number, m: Mark) {
     const out: string[] = [];
+    const you = (attempt: number, text: string) => `<div class="msg msg--you"><div class="who">${T("defence.you")} <span class="att">${T("defence.attempt", { n: attempt })}</span></div><p>${esc(text)}</p></div>`;
     m.rounds.forEach((r, i) => {
-      out.push(`<div class="msg msg--you"><div class="who">${T("defence.you")} <span class="att">${T("defence.attempt", { n: i + 1 })}</span></div>${esc(r.user)}</div>`);
+      out.push(you(i + 1, r.user));
       const c = r.verdict === "concede";
-      out.push(`<div class="msg msg--ai"><div class="who">${T("defence.ai")} <span class="badge ${c ? "badge--ok" : "badge--def"}">${ic(c ? "check" : "shield")}${T(c ? "defence.conceded" : "defence.defends")}</span></div>${esc(r.ai)}</div>`);
+      out.push(`<div class="msg-row">${cogilla(c ? "ceduto" : "difende", { small: true })}<div class="msg msg--ai"><div class="who">${T("defence.ai")} <span class="badge ${c ? "badge--ok" : "badge--warn"}">${ic(c ? "check" : "shield")}${T(c ? "defence.conceded" : "defence.defends")}</span></div><p>${esc(r.ai)}</p></div></div>`);
     });
-    if (m.state === "pending") out.push(`<div class="msg msg--you"><div class="who">${T("defence.you")} <span class="att">${T("defence.attempt", { n: m.rounds.length + 1 })}</span></div>${esc(m.rounds.length ? m.insistText : m.text)}</div><div class="msg msg--ai"><div class="who">${T("defence.ai")}</div><span class="typing" role="status" aria-label="${T("answer.thinking")}"><i></i><i></i><i></i></span></div>`);
+    if (m.state === "pending") out.push(`${you(m.rounds.length + 1, m.rounds.length ? m.insistText : m.text)}<div class="msg-row">${cogilla("pensa", { small: true })}<div class="msg msg--ai"><div class="who">${T("defence.ai")}</div><span class="typing" role="status" aria-label="${T("answer.thinking")}"><i></i><i></i><i></i></span></div></div>`);
     if (m.state === "defended") out.push(`<div class="thread-actions"><button class="btn btn-secondary btn-sm" type="button" data-act="insist" data-id="${id}">${ic("pencil")}${T("defence.insist")}</button><button class="btn btn-ghost btn-sm" type="button" data-act="giveup" data-id="${id}">${T("defence.giveUp")}</button><span class="hint">${T("defence.left")}</span></div>`);
     if (m.state === "insisting") out.push(`<div class="field"><label for="i-${id}" class="label insist-label">${T("defence.insist.label")} · ${T("defence.attempt", { n: 2 })}</label>
       <textarea id="i-${id}" data-ins="${id}" rows="2" maxlength="280" ${m.err ? `aria-invalid="true" aria-describedby="ie-${id}"` : ""}>${esc(m.insistText)}</textarea>

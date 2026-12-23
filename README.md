@@ -1,8 +1,8 @@
-# Deficienza Artificiale
+# Cogilla
 
 L’AI che sbaglia apposta. Tu la smascheri.
 
-Deficienza Artificiale (D.A.) is a practice tool: you ask a factual question, the AI answers confidently with a few planted errors, and you have to find them, argue your case, then see a review. The point is to think about the answer instead of accepting it.
+Cogilla is a practice tool: you ask a factual question, the AI answers confidently with a few planted errors, and you have to find them, argue your case, then see a review. The point is to think about the answer instead of accepting it.
 
 The app is Italian-first, with all strings in a catalogue so other languages can be added later. Sign-in is with Google. Daily use is capped.
 
@@ -11,7 +11,17 @@ This repository starts from the approved product stories and design mock.
 - User stories (v2): [`docs/user-stories.md`](docs/user-stories.md)
 - Design mock, notes, fonts, i18n and screenshots: [`design/`](design/)
 
+## Name and identity
+
+The app is called **Cogilla**, after its mascot, a polka-dot donkey (`frontend/src/mascot.ts`). She is the logo and she answers: her expression follows the exercise (sure of herself, thinking, defending, conceding).
+
+The current look ("Verde acqua") lives in `frontend/src/styles.css`: one column, rounded colour blocks, pill buttons, Radio Canada Big and Source Code Pro (self-hosted, OFL). Colours have fixed roles: sea-glass green for what the user says, orange only for doubts and errors, teal for positive outcomes, night blue for text, buttons and Cogilla. Contrast ratios are noted at the top of the stylesheet.
+
+The app was first called "Deficienza Artificiale". That name is gone from everything a user sees. It is still in the repository name, the CDK stack id, the Amplify app name, the Secrets Manager secret names, and in two derivation strings in `backend/src/identity.ts` and `backend/src/token.ts`: these identify deployed resources and existing data, so changing them is a migration, not a rename.
+
 ## Design mock
+
+The mock in `design/` is the first approved prototype. It shows an earlier identity and name; only `design/i18n/it.json` (the string catalogue the app imports) is kept up to date.
 
 Serve it locally:
 

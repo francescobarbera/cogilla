@@ -67,10 +67,10 @@ describe("landing and account", () => {
   it("logged out: name, tagline and a single Google action, no email/password", async () => {
     const { app, auth } = setup({ logged: false });
     await app.start();
-    // Insufficienza: the tagline is the two-line H1 (second line in red), the name sits next to the stamp
+    // the tagline is the two-part H1 (second part highlighted), the name sits above it
     expect($("h1")!.textContent).toBe("L’AI che sbaglia apposta. Tu la smascheri.");
     expect($("h1 .r")!.textContent).toBe("Tu la smascheri.");
-    expect($(".l-name")!.textContent).toBe("Deficienza Artificiale");
+    expect($(".l-name")!.textContent).toBe("Cogilla");
     expect($$("button").map(b => b.textContent!.trim())).toEqual(["Continua con Google"]);
     expect($$("input")).toHaveLength(0);
     $("[data-act=google]")!.click();
@@ -227,7 +227,7 @@ describe("answer, contest and lock", () => {
     $("[data-act=contest]")!.click(); await flush();
     expect($$(".s-btn")).toHaveLength(4);
     expect(text()).toContain("Invio non riuscito");
-    expect(text()).toContain("La D.A. non ha ricevuto niente. Riprova tra poco.");
+    expect(text()).toContain("Cogilla non ha ricevuto niente. Riprova tra poco.");
     expect(text()).not.toContain("La domanda non ti è stata scalata");
     $("[data-act=retry-action]")!.click(); await flush();
     expect(api.contest).toHaveBeenCalledTimes(2);
@@ -371,7 +371,7 @@ describe("security review fixes (single-use tokens, model cap)", () => {
     await app.start();
     api.generate.mockRejectedValueOnce(new ApiError(429, "model_limit", { quota: quota(3) }));
     type("#q", "x"); submit("ask"); await flush();
-    expect(text()).toContain("La D.A. ha parlato abbastanza per oggi");
+    expect(text()).toContain("Cogilla ha parlato abbastanza per oggi");
     expect($("#q-notice .nocharge")!.textContent!.trim()).toBe(it_["ask.notCharged.short"]);
     expect(text()).not.toContain("ne hai ancora");
     expect(text()).not.toContain("Domande finite per oggi");
@@ -389,7 +389,7 @@ describe("security review fixes (single-use tokens, model cap)", () => {
     api.contest.mockRejectedValueOnce(new ApiError(429, "model_limit", { token: "t1-fresh" }));
     $("[data-s='1']")!.click(); type("#t-1", "Troppo");
     $("[data-act=contest]")!.click(); await flush();
-    expect(text()).toContain("La D.A. ha parlato abbastanza per oggi");
+    expect(text()).toContain("Cogilla ha parlato abbastanza per oggi");
     expect(text()).not.toContain("Invio non riuscito");
     $("[data-act=review]")!.click(); await flush();
     expect(api.review).toHaveBeenCalledWith("t1-fresh");
@@ -511,26 +511,26 @@ describe("copy review 12/11/2026: singular keys, insist empty error, short no-ch
   });
 });
 
-describe("Insufficienza visual identity (#4)", () => {
+describe("Cogilla visual identity", () => {
   it("the landing headline keys are the approved tagline split in two, with no new wording", () => {
     expect(it_["landing.headline.1"]).toBe("L’AI che sbaglia apposta.");
     expect(it_["landing.headline.2"]).toBe("Tu la smascheri.");
     expect(`${it_["landing.headline.1"]} ${it_["landing.headline.2"]}`).toBe(it_["app.tagline"]);
     expect(it_["app.tagline"]).toBe("L’AI che sbaglia apposta. Tu la smascheri.");
   });
-  it("fonts are self-hosted (Anton, Source Serif 4, Archivo) with no CDN and no old v1.2 faces", () => {
+  it("fonts are self-hosted (Radio Canada Big, Source Code Pro) with no CDN and no faces of the earlier identities", () => {
     const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
     const faces = [...css.matchAll(/@font-face\{font-family:"([^"]+)";src:url\(([^)]+)\)/g)].map(m => [m[1]!, m[2]!] as const);
-    expect(new Set(faces.map(f => f[0]))).toEqual(new Set(["Anton", "Source Serif 4", "Archivo"]));
-    expect(faces).toHaveLength(7);
+    expect(new Set(faces.map(f => f[0]))).toEqual(new Set(["Radio Canada Big", "Source Code Pro"]));
+    expect(faces).toHaveLength(6);
     for (const [, url] of faces) {
       expect(url).toMatch(/^fonts\/[a-z0-9-]+\.woff2$/);
       expect(() => readFileSync(join(process.cwd(), "src", url))).not.toThrow();
     }
     expect(css).not.toMatch(/https?:\/\//);
-    expect(css).not.toMatch(/Bricolage|Literata|--marker|navy/i);
+    expect(css).not.toMatch(/Bricolage|Literata|--marker|navy|Anton|Archivo|Source Serif/i);
   });
-  it("marked sentences carry a margin tag with text, not colour alone", async () => {
+  it("marked sentences carry a label with text, not colour alone", async () => {
     await toAnswer();
     $("[data-s='2']")!.click();
     const btn = $("[data-s='2']")!;
@@ -538,11 +538,52 @@ describe("Insufficienza visual identity (#4)", () => {
     expect(btn.querySelector(".s-txt")!.textContent).toBe(SENTENCES[2]);
     expect(btn.querySelector(".mark.margin-tag .mark-t")!.textContent).toBe(it_["answer.marked"]);
   });
-  it("the review score is the grade stamp: found and total, still read as one value", async () => {
+  it("the review score shows found and total, still read as one value", async () => {
     await toAnswer();
     $("[data-act=review]")!.click(); await flush();
     expect($(".score .good .big")!.textContent).toBe("1,5/3");
     expect($(".score .good .big small")!.textContent).toBe("/3");
     expect($(".r-q")!.textContent).toBe("«Come ha fatto Galileo?»");
+  });
+  it("the old name is gone: the app is called Cogilla in the catalogue, the page title and the header", async () => {
+    expect(it_["app.name"]).toBe("Cogilla");
+    expect(JSON.stringify(it_)).not.toMatch(/Deficienza|D\.A\./);
+    expect(readFileSync(join(process.cwd(), "index.html"), "utf8")).toContain("<title>Cogilla</title>");
+    await setup().app.start();
+    expect($(".brand-name")!.textContent).toBe("Cogilla");
+    expect(document.title).toBe("Cogilla");
+  });
+  it("Cogilla's expression follows the defence: thinking while pending, defending, conceding", async () => {
+    const { api } = await toAnswer();
+    expect($(".ai-head .cogilla")!.dataset.mood).toBe("base");
+    $("[data-s='1']")!.click(); type("#t-1", "Troppo");
+    $("[data-s='2']")!.click(); type("#t-2", "Era in latino");
+    let release!: () => void;
+    const gate = new Promise<void>(r => (release = r));
+    const reply = api.contest.getMockImplementation()!;
+    api.contest.mockImplementationOnce(async (t, o) => { await gate; return reply(t, o); });
+    $("[data-act=contest]")!.click();
+    expect($$("#th-1 .cogilla").map(m => m.dataset.mood)).toEqual(["pensa"]);
+    release(); await flush(); await flush();
+    expect($$("#th-1 .cogilla").map(m => m.dataset.mood)).toEqual(["difende"]);
+    expect($$("#th-2 .cogilla").map(m => m.dataset.mood)).toEqual(["ceduto"]);
+    // decorative: the verdict is also written next to her
+    expect($$(".cogilla").every(m => m.getAttribute("aria-hidden") === "true")).toBe(true);
+    expect($("#th-1")!.textContent).toContain(it_["defence.defends"]);
+    expect($("#th-2")!.textContent).toContain(it_["defence.conceded"]);
+  });
+  it("the Google sign-in is one of our own buttons, without Google's logo", async () => {
+    const { app } = setup({ logged: false });
+    await app.start();
+    const btn = $("[data-act=google]")!;
+    expect(btn.className).toBe("btn btn-primary");
+    expect(btn.innerHTML).not.toMatch(/#4285F4|#EA4335/);
+  });
+  it("the landing example marks the wrong part of the sentence", async () => {
+    const { app } = setup({ logged: false });
+    await app.start();
+    expect(it_["landing.demo.sentence"]).toContain(it_["landing.demo.wrong"]);
+    expect($(".demo mark")!.textContent).toBe(it_["landing.demo.wrong"]);
+    expect($(".demo .sentence")!.textContent).toBe(it_["landing.demo.sentence"]);
   });
 });

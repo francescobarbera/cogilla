@@ -32,7 +32,7 @@ export class OpenRouterClient implements Llm {
         headers: {
           authorization: `Bearer ${await this.o.apiKey()}`,
           "content-type": "application/json",
-          "x-title": "Deficienza Artificiale"
+          "x-title": "Cogilla"
         },
         body: JSON.stringify({
           model: this.o.model,
