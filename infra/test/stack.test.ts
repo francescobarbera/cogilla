@@ -5,8 +5,8 @@ import { DaStack } from "../lib/stack.js";
 
 const config = {
   googleClientId: "dummy.apps.googleusercontent.com",
-  googleOAuthSecretName: "deficienza-artificiale/google-oauth",
-  openrouterSecretName: "deficienza-artificiale/openrouter",
+  googleOAuthSecretName: "cogilla/google-oauth",
+  openrouterSecretName: "cogilla/openrouter",
   openrouterModel: "vendor/model",
   cognitoDomainPrefix: "da-test",
   contactEmail: "privacy@example.com",
@@ -51,7 +51,7 @@ describe("DaStack", () => {
     });
     expect(json).not.toMatch(/OPENROUTER_API_KEY|sk-or-/);
     // Google client secret is a CloudFormation dynamic reference, not a literal
-    expect(json).toContain("{{resolve:secretsmanager:deficienza-artificiale/google-oauth:SecretString:clientSecret::}}");
+    expect(json).toContain("{{resolve:secretsmanager:cogilla/google-oauth:SecretString:clientSecret::}}");
   });
 
   it("gives the Lambda least-privilege DynamoDB, secret and Cognito access", () => {
