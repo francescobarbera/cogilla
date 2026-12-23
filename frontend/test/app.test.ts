@@ -1,24 +1,26 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Api, Generated, Review } from "../src/api.js";
+import type { Api, Generated, Progress, Review } from "../src/api.js";
 import { ApiError } from "../src/api.js";
 import type { Auth } from "../src/auth.js";
 import { createApp } from "../src/app.js";
+import { PROGRESS } from "./progress.fixture.js";
 import it_ from "../../design/i18n/it.json";
 
 const quota = (left: number, max = 5) => ({ left, max, resetAt: "2026-11-11T23:00:00.000Z" });
 const SENTENCES = ["Galileo puntò un cannocchiale.", "Ingrandiva mille volte.", "Il libro era in italiano.", "Chiamò le lune Medicee."];
 
-function setup(opts: { logged?: boolean; consented?: boolean; left?: number; max?: number; flash?: "loggedOut" | "deleted" | null } = {}) {
+function setup(opts: { logged?: boolean; consented?: boolean; privacyUpdated?: boolean; left?: number; max?: number; flash?: "loggedOut" | "deleted" | null } = {}) {
   document.body.innerHTML = `<div id="app"></div><div id="live"></div>`;
   const auth: Auth = {
     session: () => opts.logged === false ? null : { idToken: "tok", sub: "s", name: "Francesco Barbera", givenName: "Francesco", email: "f@example.com", exp: 9e9 },
     login: vi.fn(async () => {}), completeLogin: vi.fn(async () => false), logout: vi.fn(), takeFlash: () => opts.flash ?? null
   };
   const api = {
-    me: vi.fn(async () => ({ consented: opts.consented ?? true, quota: quota(opts.left ?? opts.max ?? 5, opts.max ?? 5) })),
+    me: vi.fn(async () => ({ consented: opts.consented ?? true, privacyUpdated: opts.privacyUpdated ?? false, quota: quota(opts.left ?? opts.max ?? 5, opts.max ?? 5) })),
     consent: vi.fn(async () => {}),
+    privacySeen: vi.fn(async () => {}),
     generate: vi.fn(async (): Promise<Generated> => ({ status: "ok", sentences: SENTENCES, token: "t1", quota: quota((opts.left ?? 5) - 1) })),
     contest: vi.fn(async (_t: string, objections: { sentence: number; text: string }[]) => ({
       token: "t2",
@@ -26,6 +28,7 @@ function setup(opts: { logged?: boolean; consented?: boolean; left?: number; max
     })),
     insist: vi.fn(async (_t: string, sentence: number) => ({ token: "t3", reply: { sentence, concede: false, reply: "Resto della mia idea.", attempt: 2, closed: true } })),
     review: vi.fn(async (): Promise<Review> => REVIEW),
+    progress: vi.fn(async (): Promise<Progress> => PROGRESS),
     deleteAccount: vi.fn(async () => {})
   } satisfies Api;
   const mem = new Map<string, string>();
@@ -275,10 +278,11 @@ describe("privacy and i18n", () => {
     expect($("a[href='mailto:privacy@example.com']")).not.toBeNull();
     expect($("#termini")!.textContent).toBe("Termini");
     expect(document.activeElement?.id).toBe("termini");
-    expect(text()).toContain("Il tuo account Google (nome, email, identificativo), quando hai accettato i termini e quante domande hai usato oggi. Nient’altro.");
+    expect(text()).toContain("Il tuo account Google (nome, email, identificativo), quando hai accettato i termini, quante domande hai usato oggi e i risultati dei tuoi round");
+    expect(text()).toContain("Sono solo numeri");
   });
   it("every catalogue key used by the screens exists in it.json", () => {
-    const src = readFileSync(join(process.cwd(), "src/app.ts"), "utf8");
+    const src = ["app", "progress", "pagella"].map(f => readFileSync(join(process.cwd(), `src/${f}.ts`), "utf8")).join("\n");
     const keys = [...src.matchAll(/T\("([a-zA-Z.]+[a-zA-Z0-9])"/g)].map(m => m[1]!);
     const prefixes = [...src.matchAll(/T\("([a-z.]+\.)"\s*\+/g)].map(m => m[1]!);
     expect(keys.length).toBeGreaterThan(50);
@@ -479,8 +483,8 @@ describe("copy review 12/11/2026: singular keys, insist empty error, short no-ch
       "review.reasonOther": "Frase scelta bene, motivo sbagliato",
       "review.halfNote": "Frase scelta bene ma motivo sbagliato: vale mezzo."
     });
-    // 160 approved keys + the two landing headline keys (#4)
-    expect(Object.keys(it_)).toHaveLength(162);
+    // 162 approved keys, plus the progress page, the pagella and the privacy notice
+    expect(Object.keys(it_)).toHaveLength(225);
   });
   it("header aria uses the singular at 1 domanda left and the plural otherwise", async () => {
     await setup({ left: 1 }).app.start();
@@ -585,5 +589,69 @@ describe("Cogilla visual identity", () => {
     expect(it_["landing.demo.sentence"]).toContain(it_["landing.demo.wrong"]);
     expect($(".demo mark")!.textContent).toBe(it_["landing.demo.wrong"]);
     expect($(".demo .sentence")!.textContent).toBe(it_["landing.demo.sentence"]);
+  });
+});
+
+describe("notice of a new privacy text", () => {
+  it("comes before the question for users who accepted an earlier text, links to privacy, and goes away", async () => {
+    const { app, api } = setup({ privacyUpdated: true });
+    await app.start();
+    expect($("h1")!.textContent).toBe(it_["news.title"]);
+    expect(text()).toContain("Mai le tue domande");
+    $("[data-act=privacy]")!.click();
+    expect($("h1")!.textContent).toBe("Privacy");
+    $("[data-act=back]")!.click();
+    $("[data-act=news-seen]")!.click();
+    expect(api.privacySeen).toHaveBeenCalledTimes(1);
+    expect(api.consent).not.toHaveBeenCalled();
+    expect($("#q")).not.toBeNull();
+  });
+  it("a failed save does not block the game; new users see the consent instead", async () => {
+    const { app, api } = setup({ privacyUpdated: true });
+    api.privacySeen.mockRejectedValueOnce(new ApiError(0, "network"));
+    await app.start();
+    $("[data-act=news-seen]")!.click(); await flush();
+    expect($("#q")).not.toBeNull();
+    await setup({ consented: false, privacyUpdated: true }).app.start();
+    expect($("#consent")).not.toBeNull();
+  });
+});
+
+describe("progress", () => {
+  const open = async () => { $("[data-act=menu]")!.click(); $("[data-act=progress]")!.click(); await flush(); };
+  it("opens from the menu, moves between weeks and days, and goes back", async () => {
+    await setup().app.start();
+    await open();
+    expect($("h1")!.textContent).toBe("I tuoi progressi");
+    expect($("#week-h")!.textContent).toBe("Questa settimana");
+    $("[data-day='2026-12-21']")!.click();
+    expect($(".day-detail h3")!.textContent).toBe("Lunedì 21 dicembre");
+    $(".week-nav [data-id='1']")!.click();
+    expect($("#week-h")!.textContent).toBe("14–20 dicembre");
+    expect((document.activeElement as HTMLElement).dataset.id).toBe("0"); // still on the "previous" arrow
+    $(".week-nav [data-id='0']")!.click();
+    expect(document.activeElement!.id).toBe("week-h");
+    $("[data-act=progress-back]")!.click();
+    expect($("#q")).not.toBeNull();
+  });
+  it("opened during an answer, going back finds it as it was, even through the privacy page", async () => {
+    await toAnswer();
+    $("[data-s='1']")!.click(); type("#t-1", "Troppo");
+    await open();
+    expect($("[data-act=new]")).toBeNull(); // would throw the open answer away
+    $("[data-act=menu]")!.click(); $("[data-act=privacy]")!.click();
+    $("[data-act=back]")!.click();
+    expect($("h1")!.textContent).toBe("I tuoi progressi");
+    $("[data-act=progress-back]")!.click();
+    expect(($("#t-1") as HTMLTextAreaElement).value).toBe("Troppo");
+  });
+  it("a failure shows its own error and can be retried", async () => {
+    const { app, api } = setup();
+    await app.start();
+    api.progress.mockRejectedValueOnce(new ApiError(0, "network"));
+    await open();
+    expect(text()).toContain("Progressi non caricati");
+    $(".notice [data-act=progress]")!.click(); await flush();
+    expect($(".days")).not.toBeNull();
   });
 });

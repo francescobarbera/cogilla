@@ -170,7 +170,7 @@ export class DaStack extends Stack {
     const integration = new HttpLambdaIntegration("ApiIntegration", fn);
     const routes: [HttpMethod, string][] = [
       [HttpMethod.GET, "/me"], [HttpMethod.POST, "/consent"], [HttpMethod.POST, "/exercise"], [HttpMethod.POST, "/contest"],
-      [HttpMethod.POST, "/insist"], [HttpMethod.POST, "/review"], [HttpMethod.DELETE, "/account"]
+      [HttpMethod.POST, "/insist"], [HttpMethod.POST, "/review"], [HttpMethod.GET, "/progress"], [HttpMethod.DELETE, "/account"]
     ];
     for (const [method, p] of routes) api.addRoutes({ path: p, methods: [method], integration, authorizer });
     // Throttle the whole API: the per-user daily cap protects generation; this protects the free defence/review calls.

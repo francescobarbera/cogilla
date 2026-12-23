@@ -10,8 +10,11 @@ import { createServer, type IncomingMessage } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { romeDay } from "../backend/src/day.js";
+import type { Trick } from "../backend/src/exercise.js";
 import { createHandler } from "../backend/src/handler.js";
 import { OpenRouterClient } from "../backend/src/openrouter.js";
+import { addDays } from "../backend/src/progress.js";
 import { MemoryUserStore } from "../backend/src/store.js";
 
 const PORT = Number(process.env.E2E_PORT ?? 4173);
@@ -125,6 +128,15 @@ createServer(async (req, res) => {
     const u = users.get(String(issued.get(token ?? "")?.["cognito:username"]));
     if (!u) return send(404, {});
     u.googleId = ""; return send(200, {});
+  }
+  // Past rounds for the progress page: [days ago, found, total, false alarms, trick][], saved for the signed-in user.
+  if (url.pathname === "/__e2e/rounds" && req.method === "POST") {
+    const { token, rounds } = JSON.parse(await body(req) || "{}") as { token?: string; rounds: [number, number, number, number, Trick][] };
+    const sub = issued.get(token ?? "")?.sub;
+    if (typeof sub !== "string") return send(404, {});
+    for (const [ago, found, total, falseAlarms, trick] of rounds)
+      await store.saveRound(sub, addDays(romeDay(new Date()), -ago), randomUUID(), { found, total, falseAlarms, contested: true, tricks: { [trick]: { found, total } } });
+    return send(200, {});
   }
   if (url.pathname === "/__e2e/state") return send(200, { authorizeCalls, deletedUsers, counts: Object.fromEntries(store.counts), consent: [...store.consent.keys()], modelAuth: [...new Set(seenModelAuth)] });
   if (url.pathname.startsWith("/api/")) {
