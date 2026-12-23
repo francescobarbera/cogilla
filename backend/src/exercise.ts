@@ -38,8 +38,8 @@ export interface ReviewResult {
 /**
  * Scoring (design decisions 3, 4 and 10):
  * - only objections that were sent count (unsent reasons never reach the server);
- * - a planted error caught with the right reason (the D.A. conceded) is 1 point;
- *   caught with the wrong reason (the D.A. never conceded) is half a point;
+ * - a planted error caught with the right reason (Cogilla conceded) is 1 point;
+ *   caught with the wrong reason (Cogilla never conceded) is half a point;
  * - an objection on a true sentence is a false alarm;
  * - planted errors that were not contested are revealed as missed;
  * - uncontested true sentences are not shown.
