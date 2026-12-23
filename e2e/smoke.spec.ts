@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Set E2E_SHOTS=1 to save screenshots (test-results/shots) for a visual check against design/screenshots.
+// Set E2E_SHOTS=1 to save screenshots (test-results/shots) for a visual check against the design mock.
 const shot = async (page: Page, name: string) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true }); };
 
 test("main flow: sign-in → consent → ask → mark → contest → insist → review → new question → delete", async ({ page, request }) => {

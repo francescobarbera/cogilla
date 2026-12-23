@@ -10,3 +10,4 @@ playwright-report/
 !.env.example
 *.local
 .DS_Store
+design/screenshots/
