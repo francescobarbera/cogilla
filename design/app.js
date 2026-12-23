@@ -8,7 +8,7 @@ const app = document.getElementById("app");
 const live = document.getElementById("live");
 const ic = (n, label) => `<svg class="icon" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}><use href="#i-${n}"/></svg>`;
 const PH = [1, 2, 3, 4, 5].map(n => T("ask.placeholder." + n));
-const USER = { name: "Francesco", email: "francesco.barbera@gmail.com", initials: "FB" };
+const USER = { name: "Francesco", email: "francesco@example.com", initials: "FB" };
 
 let S;
 const fresh = () => ({ screen: "landing", logged: false, left: 4, max: 5, consentChecked: false, consentErr: false,
