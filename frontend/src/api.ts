@@ -8,6 +8,17 @@ export type ReviewItem =
   | { kind: "falseAlarm"; sentence: number; text: string }
   | { kind: "missed"; sentence: number; text: string; truth: string; trick: Trick };
 export interface Review { items: ReviewItem[]; found: number; total: number; falseAlarms: number; halves: number; tip: string; question: string }
+export interface Totals { found: number; total: number; falseAlarms: number }
+export interface DayRound extends Totals { contested: boolean }
+export type TrickCounts = Partial<Record<Trick, { found: number; total: number }>>;
+export interface ProgressWeek extends Totals {
+  /** Monday, "YYYY-MM-DD". */
+  start: string;
+  days: { day: string; played: boolean; rounds: DayRound[] }[];
+  daysPlayed: number; won: boolean; tricks: TrickCounts;
+}
+/** Oldest week first; the last one is the current week. `before` holds the totals of the 4 weeks before each one. */
+export interface Progress { today: string; goal: number; streak: number; weeks: ProgressWeek[]; before: Record<string, Totals>; tricks: TrickCounts }
 export type Generated =
   | { status: "ok"; sentences: string[]; token: string; quota: Quota }
   | { status: "rephrase" | "refused"; quota: Quota };
@@ -23,6 +34,7 @@ export interface Api {
   contest(token: string, objections: { sentence: number; text: string }[]): Promise<{ replies: DefenceReply[]; token: string }>;
   insist(token: string, sentence: number, text: string): Promise<{ reply: DefenceReply; token: string }>;
   review(token: string): Promise<Review>;
+  progress(): Promise<Progress>;
   deleteAccount(): Promise<void>;
 }
 
@@ -51,6 +63,7 @@ export function createApi(cfg: AppConfig, idToken: () => string | null, fetchFn:
     contest: (token, objections) => call("POST", "/contest", { token, objections }),
     insist: (token, sentence, text) => call("POST", "/insist", { token, sentence, text }),
     review: token => call("POST", "/review", { token }),
+    progress: () => call("GET", "/progress"),
     deleteAccount: () => call<unknown>("DELETE", "/account").then(() => undefined)
   };
 }

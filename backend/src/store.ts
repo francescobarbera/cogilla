@@ -4,9 +4,12 @@ import {
 } from "@aws-sdk/client-dynamodb";
 import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 
+import type { DayResults, RoundResult } from "./progress.js";
+
 /**
  * Stored items (one table):
  * - USER#<cognito sub> / PROFILE: when the terms were accepted. Removed on account delete.
+ * - USER#<cognito sub> / RESULT#<rome day>: the numbers of the rounds finished that day (no text). Removed on account delete.
  * - GID#<sha256 of Google subject> / DAY#<rome day>: domande used that day.
  * - GID#<sha256 of Google subject> / MODEL#<rome day>: model calls made that day.
  *   Counters are keyed by the stable Google identity, not the Cognito sub, and are NOT removed on
@@ -25,7 +28,11 @@ export interface UserStore {
   saveConsent(sub: string, at: Date): Promise<void>;
   /** Marks a token id as used. Returns false if it was already used (replay). */
   consumeToken(jti: string, expiresAtEpoch: number): Promise<boolean>;
-  /** Removes every item stored under the Cognito user (profile). Day counters keyed by the Google identity stay until their TTL. */
+  /** Adds a finished round to its day. Saving the same round id again changes nothing. */
+  saveRound(sub: string, day: string, id: string, result: RoundResult): Promise<void>;
+  /** Every day with at least one finished round, oldest first. */
+  results(sub: string): Promise<DayResults[]>;
+  /** Removes every item stored under the Cognito user (profile and round results). Day counters keyed by the Google identity stay until their TTL. */
   deleteAll(sub: string): Promise<void>;
 }
 
@@ -33,6 +40,7 @@ const pk = (sub: string) => `USER#${sub}`;
 const gid = (owner: string) => `GID#${owner}`;
 const counterKey = (counter: Counter, day: string) => `${counter}#${day}`;
 const PROFILE = "PROFILE";
+const RESULT = "RESULT#";
 const TWO_DAYS = 2 * 24 * 60 * 60;
 
 export class DynamoUserStore implements UserStore {
@@ -103,6 +111,39 @@ export class DynamoUserStore implements UserStore {
     }
   }
 
+  async saveRound(sub: string, day: string, id: string, result: RoundResult): Promise<void> {
+    try {
+      await this.doc.send(new UpdateCommand({
+        TableName: this.table,
+        Key: { pk: pk(sub), sk: RESULT + day },
+        UpdateExpression: "SET #rounds = list_append(if_not_exists(#rounds, :none), :round) ADD #ids :ids",
+        ConditionExpression: "attribute_not_exists(#ids) OR NOT contains(#ids, :id)",
+        ExpressionAttributeNames: { "#rounds": "rounds", "#ids": "ids" },
+        ExpressionAttributeValues: { ":none": [], ":round": [result], ":ids": new Set([id]), ":id": id }
+      }));
+    } catch (e) {
+      if (e instanceof ConditionalCheckFailedException) return;
+      throw e;
+    }
+  }
+
+  async results(sub: string): Promise<DayResults[]> {
+    const out: DayResults[] = [];
+    let start: Record<string, unknown> | undefined;
+    do {
+      const page = await this.doc.send(new QueryCommand({
+        TableName: this.table,
+        KeyConditionExpression: "pk = :pk AND begins_with(sk, :result)",
+        ExpressionAttributeValues: { ":pk": pk(sub), ":result": RESULT },
+        ConsistentRead: true,
+        ExclusiveStartKey: start
+      }));
+      for (const i of page.Items ?? []) out.push({ day: String(i.sk).slice(RESULT.length), rounds: (i.rounds ?? []) as RoundResult[] });
+      start = page.LastEvaluatedKey;
+    } while (start);
+    return out;
+  }
+
   async deleteAll(sub: string): Promise<void> {
     let start: Record<string, unknown> | undefined;
     do {
@@ -132,6 +173,8 @@ export class MemoryUserStore implements UserStore {
   readonly counts = new Map<string, number>();
   readonly consent = new Map<string, string>();
   readonly usedTokens = new Set<string>();
+  /** sub -> day -> round id -> result */
+  readonly rounds = new Map<string, Map<string, Map<string, RoundResult>>>();
   async reserve(owner: string, day: string, max: number, counter: Counter = "DAY") {
     const k = `${owner}|${counter}|${day}`, used = this.counts.get(k) ?? 0;
     if (used >= max) return null;
@@ -150,5 +193,14 @@ export class MemoryUserStore implements UserStore {
     this.usedTokens.add(jti);
     return true;
   }
-  async deleteAll(sub: string) { this.consent.delete(sub); }
+  async saveRound(sub: string, day: string, id: string, result: RoundResult) {
+    const days = this.rounds.get(sub) ?? new Map<string, Map<string, RoundResult>>();
+    const rounds = days.get(day) ?? new Map<string, RoundResult>();
+    if (!rounds.has(id)) rounds.set(id, result);
+    this.rounds.set(sub, days.set(day, rounds));
+  }
+  async results(sub: string): Promise<DayResults[]> {
+    return [...(this.rounds.get(sub) ?? [])].sort(([a], [b]) => a.localeCompare(b)).map(([day, r]) => ({ day, rounds: [...r.values()] }));
+  }
+  async deleteAll(sub: string) { this.consent.delete(sub); this.rounds.delete(sub); }
 }

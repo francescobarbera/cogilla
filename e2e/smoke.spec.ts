@@ -70,6 +70,16 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   await expect(page.getByText("Le cifre esagerate sono l’errore che si nota di meno.")).toBeVisible();
   await expect(page.getByText("Ti restano 4 domande oggi.")).toBeVisible();
   await shot(page, "review");
+
+  // the round just finished is in the progress page
+  await page.getByRole("button", { name: "Vedi i tuoi progressi" }).click();
+  await expect(page.getByRole("heading", { name: "I tuoi progressi", level: 1 })).toBeVisible();
+  await expect(page.locator(".day.is-today.is-played")).toHaveCount(1);
+  await expect(page.locator(".rounds")).toHaveText(/Round 1\s*1,5 su 2 errori trovati · 1 falso allarme/);
+  await expect(page.locator(".score .good .big")).toHaveText("50%");
+  await expect(page.locator(".prize--locked")).toBeVisible();
+  await page.getByRole("link", { name: "Indietro" }).click();
+  await expect(page.getByRole("heading", { name: "Com’è andata" })).toBeVisible();
   await page.getByRole("button", { name: "Nuova domanda" }).click();
 
   // non-factual question costs nothing
@@ -115,7 +125,7 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
 });
 
 test("API rejects requests without a valid JWT", async ({ request }) => {
-  for (const [method, path] of [["get", "/api/me"], ["post", "/api/exercise"], ["post", "/api/review"], ["delete", "/api/account"]] as const) {
+  for (const [method, path] of [["get", "/api/me"], ["get", "/api/progress"], ["post", "/api/exercise"], ["post", "/api/review"], ["delete", "/api/account"]] as const) {
     const res = await request[method](path, { headers: { authorization: "Bearer forged" }, data: method === "get" ? undefined : {} });
     expect(res.status()).toBe(401);
   }
@@ -148,4 +158,29 @@ test("logout returns to the logged-out landing", async ({ page }) => {
   await page.locator(".avatar").click();
   await page.getByRole("button", { name: "Esci" }).click();
   await expect(page.getByText("Hai chiuso la sessione. A presto.")).toBeVisible();
+});
+
+test("progress: a won week unlocks the PNG, with no horizontal scroll", async ({ page, request }) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(String(e)));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continua con Google" }).click();
+  await page.locator("#consent").check();
+  await page.getByRole("button", { name: "Inizia" }).click();
+  await expect(page.locator("#q")).toBeVisible();
+  const token = await page.evaluate(() => sessionStorage.getItem("da.idToken"));
+  // 14 days in a row up to yesterday: the last full week is always won, whatever today is
+  const rounds = Array.from({ length: 14 }, (_, i) => [i + 1, 1, 2, 0, i % 2 ? "cifra" : "fonte"]);
+  expect((await request.post("/__e2e/rounds", { data: { token, rounds } })).status()).toBe(200);
+  await page.locator(".avatar").click();
+  await page.getByRole("button", { name: "I tuoi progressi" }).click();
+  await page.getByRole("button", { name: "Settimana precedente" }).click();
+  await expect(page.getByText("Settimana vinta con 7 giorni")).toBeVisible();
+  await expect.poll(() => page.locator("#pagella").evaluate((c: HTMLCanvasElement) => c.width)).toBe(1080);
+  await shot(page, "progress-won");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Scarica PNG" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^cogilla-\d{4}-\d{2}-\d{2}\.png$/);
+  expect(errors).toEqual([]);
 });
