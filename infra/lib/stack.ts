@@ -43,7 +43,7 @@ export class DaStack extends Stack {
 
     /* ---------- frontend hosting (Amplify, manual deploys; no repo connection, no auto-publish) ---------- */
     const amplifyApp = new CfnApp(this, "Web", {
-      name: "deficienza-artificiale",
+      name: "cogilla",
       platform: "WEB",
       customRules: [{ source: "/<*>", target: "/index.html", status: "404-200" }],
       customHeaders: [
