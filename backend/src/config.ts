@@ -22,8 +22,8 @@ export const TOKEN_TTL_SECONDS = 2 * 60 * 60;
 
 /**
  * Daily model-call cap per Google identity (MODEL_DAILY_LIMIT, 1–1000). Default 100: a long answer
- * (7 sentences) fully contested and insisted uses 1 generate + 7 contest + 7 insist + 1 review = 16
- * calls; 5 domande = 80; the remaining ~20 cover refused/rephrase retries. Raise it with DAILY_LIMIT (about 20 per domanda).
+ * (7 sentences) fully contested and insisted uses 1 check + 1 generate + 7 contest + 7 insist + 1 review = 17
+ * calls; 5 domande = 85; the remaining ~15 cover refused/rephrase retries. Raise it with DAILY_LIMIT (about 20 per domanda).
  * Refused and rephrase answers count, because the model was called.
  */
 export const DEFAULT_MODEL_DAILY_LIMIT = 100;

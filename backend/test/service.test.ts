@@ -40,6 +40,39 @@ describe("notice of a new privacy text", () => {
   });
 });
 
+describe("content check", () => {
+  it("stops the question whatever the answer model says, costs nothing and leaks no answer", async () => {
+    const { service, store, llm } = await ready();
+    for (const verdict of ["refused", "self_harm"]) {
+      llm.check = { verdict };
+      expect(await service.generate(USER, { question: QUESTION })).toEqual({ status: verdict, quota: expect.objectContaining({ left: 5 }) });
+    }
+    expect(await store.used(USER.owner, day)).toBe(0);
+  });
+  it("the answer model can still stop a question the check let through; self_harm wins over refused", async () => {
+    const { service, llm } = await ready();
+    llm.generate = { status: "self_harm" };
+    expect((await service.generate(USER, { question: QUESTION })).status).toBe("self_harm");
+    llm.check = { verdict: "refused" };
+    expect((await service.generate(USER, { question: QUESTION })).status).toBe("self_harm");
+  });
+  it("a stop still counts when the other call fails", async () => {
+    const { service, llm } = await ready();
+    llm.check = { verdict: "self_harm" };
+    llm.generate = "not an answer";
+    expect((await service.generate(USER, { question: QUESTION })).status).toBe("self_harm");
+  });
+  it("never shows an answer when the check fails or is off-spec, and refunds the domanda", async () => {
+    const { service, store, llm } = await ready();
+    llm.check = { verdict: "maybe" };
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502, body: { quota: { left: 5 } } });
+    llm.failCheck = new LlmError("network");
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502, body: { quota: { left: 5 } } });
+    expect(await store.used(USER.owner, day)).toBe(0);
+    expect(await store.used(USER.owner, day, "MODEL")).toBe(3); // the network failure gave its unit back
+  });
+});
+
 describe("generate and the daily cap", () => {
   it("a successful answer costs exactly 1 domanda and hides the errors", async () => {
     const { service, store } = await ready();
@@ -263,19 +296,19 @@ describe("security: one-time tokens (jti) and the model-call cap", () => {
     expect((await service.contest(USER, { token: err.body.token, objections: [{ sentence: 1, text: "x" }] })).replies).toHaveLength(1);
   });
   it("refused-generate loop: domande stay refunded but the model counter climbs and then rejects", async () => {
-    const { service, store, llm } = await ready({ modelDailyLimit: 12 });
+    const { service, store, llm } = await ready({ modelDailyLimit: 24 });
     llm.generate = { status: "refused" };
     const results = [];
     for (let i = 0; i < 20; i++) results.push(await service.generate(USER, { question: "…" }).then(r => r.status, e => e.code));
     expect(results.slice(0, 12).every(r => r === "refused")).toBe(true);
     expect(results.slice(12).every(r => r === "model_limit")).toBe(true);
-    expect(llm.calls.length).toBe(12);
+    expect(llm.calls.length).toBe(24);
     expect(await store.used(USER.owner, day)).toBe(0);
-    expect(await store.used(USER.owner, day, "MODEL")).toBe(12);
+    expect(await store.used(USER.owner, day, "MODEL")).toBe(24);
   });
   it("at the model cap, generate refunds the domanda truthfully and contest/review stay bounded", async () => {
-    const { service, store, llm, token } = await exercise({ modelDailyLimit: 2 });
-    // 1 call used by generate; the contest needs 2 (one per objection): one goes through, the other hits the cap
+    const { service, store, llm, token } = await exercise({ modelDailyLimit: 3 });
+    // 2 calls used by generate (check + answer); the contest needs 2 (one per objection): one goes through, the other hits the cap
     const err = await service.contest(USER, { token, objections: [{ sentence: 1, text: "x" }, { sentence: 2, text: "y" }] }).catch(e => e);
     expect(err).toMatchObject({ status: 429, code: "model_limit" });
     expect(typeof err.body.token).toBe("string");
@@ -293,7 +326,7 @@ describe("security: one-time tokens (jti) and the model-call cap", () => {
     llm.fail = null;
     llm.generate = { status: "ok", sentences: ["a", "b"], errors: [], tip: "t" };
     await service.generate(USER, { question: QUESTION }).catch(() => {});
-    expect(await store.used(USER.owner, day, "MODEL")).toBe(1);
+    expect(await store.used(USER.owner, day, "MODEL")).toBe(2);
   });
   it("Contesta makes one model call per objection, each carrying only its own truth", async () => {
     const { service, token, llm } = await exercise();

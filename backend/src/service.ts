@@ -5,7 +5,7 @@ import { type Exercise, isLocked, score, type ReviewResult } from "./exercise.js
 import type { Identity } from "./identity.js";
 import { logEvent } from "./log.js";
 import { type ChatMessage, type Llm, LlmError } from "./openrouter.js";
-import { type DefenceItem, type DefenceReply, defenceMessages, generateMessages, parseDefence, parseGenerated, parseTip, tipMessages } from "./prompts.js";
+import { checkMessages, type DefenceItem, type DefenceReply, defenceMessages, type Generated, generateMessages, parseCheck, parseDefence, parseGenerated, parseTip, tipMessages } from "./prompts.js";
 import { buildProgress, type Progress, roundResult, type WeekSummary, weekStart, weekSummary } from "./progress.js";
 import type { UserStore } from "./store.js";
 import { seal, unseal } from "./token.js";
@@ -96,6 +96,24 @@ export class Service {
     }
   }
 
+  /**
+   * The content check and the answer run side by side: the check adds no waiting time, and the answer
+   * leaves the server only if the check passed. A failed check fails the whole generation (never an "ok").
+   */
+  private async checkAndGenerate(u: User, question: string): Promise<Generated> {
+    const [check, answer] = await Promise.allSettled([
+      this.callModel(u, checkMessages(question)).then(parseCheck),
+      this.callModel(u, generateMessages(question)).then(parseGenerated)
+    ]);
+    // Either one can stop the question, even if the other call failed.
+    const said = [check.status === "fulfilled" ? check.value : null, answer.status === "fulfilled" ? answer.value.status : null];
+    if (said.includes("self_harm")) return { status: "self_harm" };
+    if (said.includes("refused")) return { status: "refused" };
+    const errors = [check, answer].flatMap(r => (r.status === "rejected" ? [r.reason as unknown] : []));
+    if (errors.length) throw errors.find(isModelLimit) ?? errors[0];
+    return (answer as PromiseFulfilledResult<Generated>).value;
+  }
+
   /** Generate: reserve 1 domanda atomically, call the model, refund on refuse/rephrase/failure. */
   async generate(u: User, body: unknown) {
     const question = typeof (body as { question?: unknown })?.question === "string" ? ((body as { question: string }).question).trim() : "";
@@ -110,7 +128,7 @@ export class Service {
     let result;
     try {
       key = await this.d.tokenKey();
-      result = parseGenerated(await this.callModel(u, generateMessages(question)));
+      result = await this.checkAndGenerate(u, question);
     } catch (e) {
       if (isModelLimit(e)) throw await this.refunded(u, day, at, used, 429, "model_limit");
       const fromModel = e instanceof LlmError;
@@ -118,7 +136,7 @@ export class Service {
       throw await this.refunded(u, day, at, used, fromModel ? 502 : 500);
     }
     if (result.status !== "ok") {
-      // Refused / rephrase: the domanda goes back through the same refund guard (the model call still counts).
+      // Refused / self_harm / rephrase: the domanda goes back through the same refund guard (the model calls still count).
       if (!(await this.refundDomanda(u, day))) throw new ApiError(500, "generation_failed_unrefunded");
       return { status: result.status, quota: this.quotaFrom(used - 1, at) };
     }

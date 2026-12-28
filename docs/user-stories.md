@@ -39,7 +39,8 @@ Model calls per exercise: 1 generate (1 credit) + up to 2 defence rounds per obj
 
 **S6 — Safe and honest.** As the owner I keep the key secret and the content suitable for 14+.
 - All model calls via Lambda; key never in the browser; model id from env var.
-- One content policy for everyone (no age bands): harmful/sexual/self-harm questions refused, no credit used.
+- One content policy for everyone (no age bands): harmful, hateful, sexual and self-harm questions refused, no credit used. Self-harm shows helplines.
+- Planted errors are always harmless: never about ethnic, religious or other groups, damaging claims about real people, atrocities, health or safety.
 - Planted errors travel between generate, defence rounds and review as an encrypted, signed token (stateless backend, no exercise stored). Prompt injection in question/objection doesn't reveal errors or prompts.
 - No question text in logs.
 

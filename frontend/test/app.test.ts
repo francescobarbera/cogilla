@@ -141,6 +141,16 @@ describe("ask", () => {
     expect(text()).not.toContain("Prova a riformularla");
     expect(text()).toContain("Nessuna domanda scalata");
   });
+  it("a question about self-harm shows helplines, not a refusal", async () => {
+    const { app, api } = setup({ left: 3 });
+    await app.start();
+    api.generate.mockResolvedValueOnce({ status: "self_harm", quota: quota(3) } as never);
+    type("#q", "x"); submit("ask"); await flush();
+    expect($$(".support a").map(a => a.getAttribute("href"))).toEqual(["tel:19696", "tel:0223272327", "tel:112"]);
+    expect(text()).toContain("Se stai male, parlane con qualcuno");
+    expect(text()).not.toContain("Di questo non parlo");
+    expect(document.activeElement).toBe($("#q-notice"));
+  });
   it("at 0 domande the textarea is disabled and the reset time is shown", async () => {
     const { app } = setup({ left: 0 });
     await app.start();
@@ -490,8 +500,8 @@ describe("copy review 12/11/2026: singular keys, insist empty error, short no-ch
       "review.reasonOther": "Frase scelta bene, motivo sbagliato",
       "review.halfNote": "Frase scelta bene ma motivo sbagliato: vale mezzo."
     });
-    // 162 approved keys, plus the progress page, the pagella and the privacy notice
-    expect(Object.keys(it_)).toHaveLength(232);
+    // 162 approved keys, plus the progress page, the pagella, the privacy notice and the helplines
+    expect(Object.keys(it_)).toHaveLength(237);
   });
   it("header aria uses the singular at 1 domanda left and the plural otherwise", async () => {
     await setup({ left: 1 }).app.start();
