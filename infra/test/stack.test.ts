@@ -88,6 +88,21 @@ describe("DaStack", () => {
     synth({ dailyLimit: 3 }).t.hasResourceProperties("AWS::Lambda::Function", { Environment: { Variables: Match.objectLike({ MODEL_DAILY_LIMIT: "100" }) } });
   });
 
+  it("adds the custom domain to sign-in, sign-out and CORS, keeps the Amplify address and redirects www", () => {
+    const { t: t2 } = synth({ customDomain: "example.com" });
+    const client = Object.values(t2.findResources("AWS::Cognito::UserPoolClient"))[0]!.Properties;
+    const api = Object.values(t2.findResources("AWS::ApiGatewayV2::Api"))[0]!.Properties;
+    expect(client.CallbackURLs).toHaveLength(2);
+    expect(client.CallbackURLs).toContain("https://example.com/");
+    expect(client.LogoutURLs).toContain("https://example.com/");
+    expect(api.CorsConfiguration.AllowOrigins).toHaveLength(2);
+    expect(api.CorsConfiguration.AllowOrigins).toContain("https://example.com");
+    const rules = Object.values(t2.findResources("AWS::Amplify::App"))[0]!.Properties.CustomRules;
+    expect(rules[0]).toEqual({ Source: "https://www.example.com", Target: "https://example.com", Status: "301" });
+    expect(rules).toHaveLength(2);
+    expect(() => synth({ customDomain: "https://example.com" })).toThrow();
+  });
+
   it("rejects a daily limit outside 3–5", () => {
     expect(() => synth({ dailyLimit: 6 })).toThrow();
     expect(() => synth({ dailyLimit: 2 })).toThrow();
