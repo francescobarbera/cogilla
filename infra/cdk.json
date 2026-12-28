@@ -2,7 +2,8 @@
   "app": "npx tsx bin/app.ts",
   "context": {
     "region": "eu-west-1",
-    "dailyLimit": "5",
+    "dailyLimit": "20",
+    "modelDailyLimit": "400",
     "customDomain": "cogilla.fun",
     "openrouterSecretName": "cogilla/openrouter",
     "googleOAuthSecretName": "cogilla/google-oauth",

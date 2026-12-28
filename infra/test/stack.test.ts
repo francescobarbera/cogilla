@@ -84,6 +84,7 @@ describe("DaStack", () => {
     const { t: t2 } = synth({ modelDailyLimit: 30 });
     t2.hasResourceProperties("AWS::Lambda::Function", { Environment: { Variables: Match.objectLike({ MODEL_DAILY_LIMIT: "30" }) } });
     expect(() => synth({ modelDailyLimit: 0 })).toThrow();
+    synth({ dailyLimit: 20, modelDailyLimit: 400 }).t.hasResourceProperties("AWS::Lambda::Function", { Environment: { Variables: Match.objectLike({ DAILY_LIMIT: "20", MODEL_DAILY_LIMIT: "400" }) } });
     // the default is 100 regardless of dailyLimit
     synth({ dailyLimit: 3 }).t.hasResourceProperties("AWS::Lambda::Function", { Environment: { Variables: Match.objectLike({ MODEL_DAILY_LIMIT: "100" }) } });
   });
@@ -103,8 +104,8 @@ describe("DaStack", () => {
     expect(() => synth({ customDomain: "https://example.com" })).toThrow();
   });
 
-  it("rejects a daily limit outside 3–5", () => {
-    expect(() => synth({ dailyLimit: 6 })).toThrow();
+  it("rejects a daily limit outside 3–20", () => {
+    expect(() => synth({ dailyLimit: 21 })).toThrow();
     expect(() => synth({ dailyLimit: 2 })).toThrow();
   });
 });

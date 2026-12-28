@@ -39,7 +39,7 @@ export class DaStack extends Stack {
   constructor(scope: Construct, id: string, props: StackProps & { config: DaConfig }) {
     super(scope, id, props);
     const c = props.config;
-    if (!Number.isInteger(c.dailyLimit) || c.dailyLimit < 3 || c.dailyLimit > 5) throw new Error("dailyLimit must be 3–5");
+    if (!Number.isInteger(c.dailyLimit) || c.dailyLimit < 3 || c.dailyLimit > 20) throw new Error("dailyLimit must be 3–20");
     const modelDailyLimit = c.modelDailyLimit ?? 100;
     if (!Number.isInteger(modelDailyLimit) || modelDailyLimit < 1 || modelDailyLimit > 1000) throw new Error("modelDailyLimit must be 1–1000");
 
