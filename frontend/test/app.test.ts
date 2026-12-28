@@ -5,13 +5,14 @@ import type { Api, Generated, Progress, Review, WeekSummary } from "../src/api.j
 import { ApiError } from "../src/api.js";
 import type { Auth } from "../src/auth.js";
 import { createApp } from "../src/app.js";
+import type { Creator } from "../src/creators.js";
 import { PROGRESS } from "./progress.fixture.js";
 import it_ from "../../design/i18n/it.json";
 
 const quota = (left: number, max = 5) => ({ left, max, resetAt: "2026-11-11T23:00:00.000Z" });
 const SENTENCES = ["Galileo puntò un cannocchiale.", "Ingrandiva mille volte.", "Il libro era in italiano.", "Chiamò le lune Medicee."];
 
-function setup(opts: { logged?: boolean; consented?: boolean; privacyUpdated?: boolean; left?: number; max?: number; flash?: "loggedOut" | "deleted" | null; week?: WeekSummary } = {}) {
+function setup(opts: { logged?: boolean; consented?: boolean; privacyUpdated?: boolean; left?: number; max?: number; flash?: "loggedOut" | "deleted" | null; week?: WeekSummary; creators?: Creator[] } = {}) {
   document.body.innerHTML = `<div id="app"></div><div id="live"></div>`;
   const auth: Auth = {
     session: () => opts.logged === false ? null : { idToken: "tok", sub: "s", name: "Francesco Barbera", givenName: "Francesco", email: "f@example.com", exp: 9e9 },
@@ -33,7 +34,7 @@ function setup(opts: { logged?: boolean; consented?: boolean; privacyUpdated?: b
   } satisfies Api;
   const mem = new Map<string, string>();
   const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
-  const app = createApp({ root: document.getElementById("app")!, live: document.getElementById("live")!, api, auth, reduceMotion: true, storage,
+  const app = createApp({ root: document.getElementById("app")!, live: document.getElementById("live")!, api, auth, reduceMotion: true, storage, creators: opts.creators,
     config: { apiUrl: "", cognitoDomain: "", clientId: "", redirectUri: "", privacyModel: "vendor/model-x", contactEmail: "privacy@example.com", dailyLimit: opts.max ?? 5 } });
   return { app, api, auth, storage };
 }
@@ -278,6 +279,23 @@ describe("review", () => {
   });
 });
 
+describe("creators in the footer", () => {
+  it("names both creators, on the landing and on the privacy page", async () => {
+    await setup({ logged: false }).app.start();
+    const line = () => $(".foot .makers")!.textContent!.replace(/\s+/g, " ");
+    expect($$(".foot .maker").map(e => e.textContent)).toEqual(["Stefano Lupicano", "Francesco Barbera"]);
+    expect(line()).toBe("Cogilla è stata cresciuta da Stefano Lupicano e Francesco Barbera");
+    $("[data-act=privacy]")!.click();
+    expect(line()).toBe("Cogilla è stata cresciuta da Stefano Lupicano e Francesco Barbera");
+  });
+  it("a name with an email opens a new message, a name without one is plain text", async () => {
+    await setup({ logged: false, creators: [{ name: "Ada", email: "ada@example.com" }, { name: "Bea", email: "" }] }).app.start();
+    expect($$(".foot .makers a").map(a => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-label")]))
+      .toEqual([["Ada", "mailto:ada@example.com", "Scrivi un’email a Ada"]]);
+    expect($("span.maker")!.textContent).toBe("Bea");
+  });
+});
+
 describe("privacy and i18n", () => {
   it("privacy page names OpenRouter, fills {model} and {email}, and has #termini", async () => {
     const { app } = setup({ logged: false });
@@ -500,8 +518,8 @@ describe("copy review 12/11/2026: singular keys, insist empty error, short no-ch
       "review.reasonOther": "Frase scelta bene, motivo sbagliato",
       "review.halfNote": "Frase scelta bene ma motivo sbagliato: vale mezzo."
     });
-    // 162 approved keys, plus the progress page, the pagella, the privacy notice and the helplines
-    expect(Object.keys(it_)).toHaveLength(237);
+    // 162 approved keys, plus the progress page, the pagella, the privacy notice, the helplines and the creators
+    expect(Object.keys(it_)).toHaveLength(241);
   });
   it("header aria uses the singular at 1 domanda left and the plural otherwise", async () => {
     await setup({ left: 1 }).app.start();

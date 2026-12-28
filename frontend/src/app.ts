@@ -2,6 +2,7 @@ import type { Api, DefenceReply, Progress, Quota, Review, WeekSummary } from "./
 import { ApiError } from "./api.js";
 import type { Auth, Session } from "./auth.js";
 import type { AppConfig } from "./config.js";
+import { CREATORS, type Creator } from "./creators.js";
 import { fmtNumber, t as T } from "./i18n.js";
 import { cogilla, type Mood } from "./mascot.js";
 import { canSharePng, drawPagella, savePng, toPng } from "./pagella.js";
@@ -52,6 +53,8 @@ export interface AppDeps {
   root: HTMLElement; live: HTMLElement; api: Api; auth: Auth; config: AppConfig; reduceMotion?: boolean;
   /** Holds the once-per-session re-login guard (defaults to sessionStorage). */
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+  /** Names in the footer (defaults to CREATORS). */
+  creators?: readonly Creator[];
 }
 
 /** Set before an automatic sign-in redirect on 401; cleared once /me succeeds. */
@@ -62,6 +65,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 export function createApp(d: AppDeps) {
   const { root: app, live, api, auth, config } = d;
   const storage = d.storage ?? sessionStorage;
+  const creators = d.creators ?? CREATORS;
   const reduce = d.reduceMotion ?? (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const fresh = (): State => ({
     screen: "landing", logged: false, user: null, quota: { left: 0, max: config.dailyLimit, resetAt: "" }, weekly: null, consentChecked: false, consentErr: false, consentBusy: false, consentSaveErr: false, loadError: false, askErrorUnknown: false, deleteErr: false,
@@ -111,7 +115,13 @@ export function createApp(d: AppDeps) {
   /** Shown instead of a refusal when the question suggests self-harm. The numbers are Italian and dial on a phone. */
   const supportNotice = () => `<div class="notice support" id="q-notice" role="status" tabindex="-1">${ic("info")}<div><strong>${T("ask.support.title")}</strong><p>${T("ask.support.body")}</p>
     <ul>${HELPLINES.map(([key, number]) => `<li><a href="tel:${number.replace(/ /g, "")}">${number}</a><span>${T("ask.support." + key)}</span></li>`).join("")}</ul></div></div>`;
-  const footer = () => `<footer class="foot"><a href="#privacy" data-act="privacy">${T("footer.privacy")}</a><a href="#termini" data-act="privacy" data-anchor="termini">${T("footer.terms")}</a></footer>`;
+  const creator = ({ name, email }: Creator) => email
+    ? `<a class="maker" href="mailto:${esc(email)}" aria-label="${T("footer.write", { name: esc(name) })}">${esc(name)}</a>`
+    : `<span class="maker">${esc(name)}</span>`;
+  const footer = () => `<footer class="foot">
+    <p class="makers"><span>${T("footer.madeBy")}</span> ${creators.map(creator).join(` <span>${T("footer.and")}</span> `)}</p>
+    <nav class="foot-links" aria-label="${T("footer.links")}"><a href="#privacy" data-act="privacy">${T("footer.privacy")}</a><a href="#termini" data-act="privacy" data-anchor="termini">${T("footer.terms")}</a></nav>
+  </footer>`;
   const errorNotice = (prefix: "answer.error" | "review.error" | "progress.error" | "load.error", retryAct: string) => `<div class="notice notice--warn" role="alert">${ic("alert")}<div><strong>${T(prefix + ".title")}</strong><p>${T(prefix + ".body")}</p>
     <button class="btn btn-secondary btn-sm" type="button" data-act="${retryAct}">${ic("refresh")}${T(prefix + ".retry")}</button></div></div>`;
 
