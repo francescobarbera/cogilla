@@ -29,6 +29,9 @@ export const GALILEO = {
 export class FakeLlm implements Llm {
   calls: ChatMessage[][] = [];
   generate: unknown = GALILEO;
+  check: unknown = { verdict: "ok" };
+  /** Fails only the content check. */
+  failCheck: LlmError | null = null;
   fail: LlmError | null = null;
   /** For defence: concede if the objection contains this word. */
   concedeWord = "latino";
@@ -41,6 +44,10 @@ export class FakeLlm implements Llm {
       return { replies: items.map(i => ({ id: i.id, concede: i.obiezione.includes(this.concedeWord), reply: i.obiezione.includes(this.concedeWord) ? "Hai ragione." : "Sono sicura." })) };
     }
     if (sys.includes("L'esercizio è finito")) return { tip: "Controlla sempre le cifre." };
+    if (sys.includes("Sei il controllo dei contenuti")) {
+      if (this.failCheck) throw this.failCheck;
+      return this.check;
+    }
     return this.generate;
   }
 }

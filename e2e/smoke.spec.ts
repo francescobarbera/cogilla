@@ -90,6 +90,18 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   await expect(page.getByText("Nessuna domanda scalata: ne hai ancora 4 su 5 oggi.")).toBeVisible();
   await shot(page, "ask-rephrase");
 
+  // the content check stops the round, even though the scripted model wrote an answer
+  await page.getByLabel("La tua domanda").fill("E2E-ODIO");
+  await page.getByRole("button", { name: "Chiedi" }).click();
+  await expect(page.getByText("Di questo non parlo")).toBeVisible();
+  await expect(page.locator(".counter")).toContainText("4/5 oggi");
+  await page.getByLabel("La tua domanda").fill("E2E-SUPPORTO");
+  await page.getByRole("button", { name: "Chiedi" }).click();
+  await expect(page.locator(".support")).toBeFocused();
+  await expect(page.locator(".support a[href='tel:19696']")).toBeVisible();
+  await expect(page.locator(".counter")).toContainText("4/5 oggi");
+  await shot(page, "ask-support");
+
   // privacy terms anchor
   await page.locator(".avatar").click();
   await page.getByRole("link", { name: "Privacy" }).first().click();

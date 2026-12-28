@@ -17,10 +17,12 @@ const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", 
 const ic = (n: string, label?: string) => `<svg class="icon" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}><use href="#i-${n}"/></svg>`;
 /** Above this, the header shows only the number of domande left: one dot each would not fit. */
 const MAX_DOTS = 5;
+/** Checked on 28/12/2026 (telefonoamico.it, findahelpline.com). Italy only: review them when adding a language. */
+const HELPLINES = [["azzurro", "19696"], ["amico", "02 2327 2327"], ["emergency", "112"]] as const;
 const PH = [1, 2, 3, 4, 5].map(n => T("ask.placeholder." + n));
 
 type Screen = "landing" | "consent" | "news" | "ask" | "answer" | "review" | "progress" | "privacy" | "blocked";
-type AskStatus = "idle" | "empty" | "loading" | "rephrase" | "refused" | "error" | "none" | "limit";
+type AskStatus = "idle" | "empty" | "loading" | "rephrase" | "refused" | "self_harm" | "error" | "none" | "limit";
 type MarkState = "draft" | "pending" | "defended" | "insisting" | "conceded" | "closed" | "gaveup";
 interface Round { user: string; ai: string; verdict: "concede" | "defend" }
 interface Mark { text: string; rounds: Round[]; state: MarkState; err: boolean; insistText: string }
@@ -106,6 +108,9 @@ export function createApp(d: AppDeps) {
     return `<ol class="steps" aria-label="${T("steps.aria")}">${k.map((x, j) =>
       `<li class="${j < i ? "done" : ""}" ${j === i ? 'aria-current="step"' : ""}><span class="n" aria-hidden="true">${j < i ? "✓" : j + 1}</span>${T("steps." + x)}</li>`).join("")}</ol>`;
   };
+  /** Shown instead of a refusal when the question suggests self-harm. The numbers are Italian and dial on a phone. */
+  const supportNotice = () => `<div class="notice support" id="q-notice" role="status" tabindex="-1">${ic("info")}<div><strong>${T("ask.support.title")}</strong><p>${T("ask.support.body")}</p>
+    <ul>${HELPLINES.map(([key, number]) => `<li><a href="tel:${number.replace(/ /g, "")}">${number}</a><span>${T("ask.support." + key)}</span></li>`).join("")}</ul></div></div>`;
   const footer = () => `<footer class="foot"><a href="#privacy" data-act="privacy">${T("footer.privacy")}</a><a href="#termini" data-act="privacy" data-anchor="termini">${T("footer.terms")}</a></footer>`;
   const errorNotice = (prefix: "answer.error" | "review.error" | "progress.error" | "load.error", retryAct: string) => `<div class="notice notice--warn" role="alert">${ic("alert")}<div><strong>${T(prefix + ".title")}</strong><p>${T(prefix + ".body")}</p>
     <button class="btn btn-secondary btn-sm" type="button" data-act="${retryAct}">${ic("refresh")}${T(prefix + ".retry")}</button></div></div>`;
@@ -191,11 +196,12 @@ export function createApp(d: AppDeps) {
     <div class="field">
       <label for="q">${T("ask.label")}</label>
       <textarea id="q" rows="4" maxlength="300" ${none || busy || failed ? "disabled" : ""} placeholder="${esc(none ? T("ask.none.placeholder") : PH[0])}"
-        aria-describedby="q-hint${st === "empty" ? " q-err" : ""}${n ? " q-notice" : ""}" ${st === "empty" ? 'aria-invalid="true"' : ""}>${esc(none ? "" : S.askText)}</textarea>
+        aria-describedby="q-hint${st === "empty" ? " q-err" : ""}${n || st === "self_harm" ? " q-notice" : ""}" ${st === "empty" ? 'aria-invalid="true"' : ""}>${esc(none ? "" : S.askText)}</textarea>
       ${st === "empty" ? `<p class="err" id="q-err">${ic("alert")}${T("ask.empty")}</p>` : ""}
       <p class="hint" id="q-hint">${T("ask.hint")}</p>
     </div>
     ${n ? `<div class="notice notice--${n[0]}" id="q-notice" role="${st === "error" ? "alert" : "status"}">${ic(n[1])}<div><strong>${T(n[2] + ".title")}</strong><p>${body(n[2])}</p>${st === "rephrase" || st === "refused" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged", { n: S.quota.left, max: S.quota.max })}</p>` : st === "limit" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged.short")}</p>` : ""}</div></div>` : ""}
+    ${st === "self_harm" ? supportNotice() : ""}
     ${failed ? `<div id="q-notice">${errorNotice("load.error", "retry-load")}</div>` : ""}
     ${busy ? `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("ask.loading")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i></div></div>` : ""}
     <div class="composer-actions">
@@ -489,7 +495,7 @@ export function createApp(d: AppDeps) {
     try {
       const out = await api.generate(v);
       S.quota = out.quota;
-      if (out.status !== "ok") return go({ askStatus: out.status, focus: "#q" });
+      if (out.status !== "ok") return go({ askStatus: out.status, focus: out.status === "self_harm" ? "#q-notice" : "#q" });
       return go({ screen: "answer", askStatus: "idle", question: v, sentences: out.sentences, token: out.token, marks: {}, contestHint: false, actionError: false, review: null, focus: "#main" });
     } catch (e) {
       if (authFailure(e)) return;

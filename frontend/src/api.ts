@@ -23,7 +23,7 @@ export interface ProgressWeek extends Totals {
 export interface Progress { today: string; goal: number; streak: number; weeks: ProgressWeek[]; before: Record<string, Totals>; tricks: TrickCounts }
 export type Generated =
   | { status: "ok"; sentences: string[]; token: string; quota: Quota }
-  | { status: "rephrase" | "refused"; quota: Quota };
+  | { status: "rephrase" | "refused" | "self_harm"; quota: Quota };
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly body: Record<string, unknown> = {}) { super(code); }

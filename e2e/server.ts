@@ -59,6 +59,8 @@ const scriptedFetch = (async (_url: string, init: RequestInit) => {
     }) };
   } else if (sys.includes("L'esercizio è finito")) {
     out = { tip: "Le cifre esagerate sono l’errore che si nota di meno." };
+  } else if (sys.includes("Sei il controllo dei contenuti")) {
+    out = { verdict: /E2E-SUPPORTO/.test(user) ? "self_harm" : /E2E-ODIO/.test(user) ? "refused" : "ok" };
   } else if (/secondo te/i.test(user)) {
     out = { status: "rephrase" };
   } else {
