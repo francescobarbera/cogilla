@@ -7,7 +7,7 @@
     "e2e": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.49.1",
-    "tsx": "^4.19.2"
+    "@playwright/test": "^1.66.1",
+    "tsx": "^4.23.16"
   }
 }
