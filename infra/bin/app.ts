@@ -1,4 +1,5 @@
 import { App } from "aws-cdk-lib";
+import { DeployAccessStack } from "../lib/deploy-access.js";
 import { DaStack, type DaConfig } from "../lib/stack.js";
 
 const app = new App();
@@ -27,7 +28,9 @@ const config: DaConfig = {
 
 // Region is eu-west-1 per the issue. Pass -c account=<id> when deploying: CDK then refuses credentials for any other account.
 // Without it the account comes from the deploying profile (none needed for synth).
-new DaStack(app, "Cogilla", {
-  env: { region: ctx("region") ?? "eu-west-1", account: ctx("account") ?? process.env.CDK_DEFAULT_ACCOUNT },
-  config
-});
+const env = { region: ctx("region") ?? "eu-west-1", account: ctx("account") ?? process.env.CDK_DEFAULT_ACCOUNT };
+new DaStack(app, "Cogilla", { env, config });
+
+// What lets GitHub Actions deploy the stack above. Deployed once, by hand.
+const { googleClientId, openrouterModel, cognitoDomainPrefix, contactEmail } = config;
+new DeployAccessStack(app, "CogillaDeployAccess", { env, settings: { googleClientId, openrouterModel, cognitoDomainPrefix, contactEmail } });

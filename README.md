@@ -50,7 +50,19 @@ cd infra && npx cdk synth --quiet -c googleClientId=dummy.apps.googleusercontent
 cd ../e2e && npm run e2e        # uses /opt/google/chrome/chrome locally, or CHROME_PATH; CI installs Chromium
 ```
 
-`cdk synth` needs no AWS credentials. Nothing in this repository deploys by itself.
+`cdk synth` needs no AWS credentials.
+
+### Deploys
+
+**Every merge to `main` goes live.** When the checks pass, the `deploy` job in `.github/workflows/ci.yml` runs `scripts/deploy.sh`: backend first, then the site. If the backend fails, the site is not published. If a newer merge is already on `main`, the older run skips and the newer one publishes both.
+
+GitHub holds no AWS key. The job exchanges a short-lived token for a role that trusts only this repository's `main` branch, never pull requests or forks. The role and the settings the job reads (`/cogilla/deploy-settings` in Parameter Store) are in a separate stack, deployed by hand once and again whenever one of those settings changes:
+
+```bash
+cd infra && npx cdk deploy CogillaDeployAccess -c account=… -c googleClientId=… -c openrouterModel=… -c cognitoDomainPrefix=… -c contactEmail=…
+```
+
+Its `RoleArn` output goes in the repository's Actions secret `AWS_DEPLOY_ROLE_ARN`. To undo a release, revert its merge on `main`.
 
 ### Configuration
 
