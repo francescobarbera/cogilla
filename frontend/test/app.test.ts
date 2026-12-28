@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Api, Generated, Progress, Review } from "../src/api.js";
+import type { Api, Generated, Progress, Review, WeekSummary } from "../src/api.js";
 import { ApiError } from "../src/api.js";
 import type { Auth } from "../src/auth.js";
 import { createApp } from "../src/app.js";
@@ -11,14 +11,14 @@ import it_ from "../../design/i18n/it.json";
 const quota = (left: number, max = 5) => ({ left, max, resetAt: "2026-11-11T23:00:00.000Z" });
 const SENTENCES = ["Galileo puntò un cannocchiale.", "Ingrandiva mille volte.", "Il libro era in italiano.", "Chiamò le lune Medicee."];
 
-function setup(opts: { logged?: boolean; consented?: boolean; privacyUpdated?: boolean; left?: number; max?: number; flash?: "loggedOut" | "deleted" | null } = {}) {
+function setup(opts: { logged?: boolean; consented?: boolean; privacyUpdated?: boolean; left?: number; max?: number; flash?: "loggedOut" | "deleted" | null; week?: WeekSummary } = {}) {
   document.body.innerHTML = `<div id="app"></div><div id="live"></div>`;
   const auth: Auth = {
     session: () => opts.logged === false ? null : { idToken: "tok", sub: "s", name: "Francesco Barbera", givenName: "Francesco", email: "f@example.com", exp: 9e9 },
     login: vi.fn(async () => {}), completeLogin: vi.fn(async () => false), logout: vi.fn(), takeFlash: () => opts.flash ?? null
   };
   const api = {
-    me: vi.fn(async () => ({ consented: opts.consented ?? true, privacyUpdated: opts.privacyUpdated ?? false, quota: quota(opts.left ?? opts.max ?? 5, opts.max ?? 5) })),
+    me: vi.fn(async () => ({ consented: opts.consented ?? true, privacyUpdated: opts.privacyUpdated ?? false, quota: quota(opts.left ?? opts.max ?? 5, opts.max ?? 5), week: opts.week })),
     consent: vi.fn(async () => {}),
     privacySeen: vi.fn(async () => {}),
     generate: vi.fn(async (): Promise<Generated> => ({ status: "ok", sentences: SENTENCES, token: "t1", quota: quota((opts.left ?? 5) - 1) })),
@@ -484,7 +484,7 @@ describe("copy review 12/11/2026: singular keys, insist empty error, short no-ch
       "review.halfNote": "Frase scelta bene ma motivo sbagliato: vale mezzo."
     });
     // 162 approved keys, plus the progress page, the pagella and the privacy notice
-    expect(Object.keys(it_)).toHaveLength(225);
+    expect(Object.keys(it_)).toHaveLength(232);
   });
   it("header aria uses the singular at 1 domanda left and the plural otherwise", async () => {
     await setup({ left: 1 }).app.start();
@@ -633,6 +633,28 @@ describe("progress", () => {
     expect(document.activeElement!.id).toBe("week-h");
     $("[data-act=progress-back]")!.click();
     expect($("#q")).not.toBeNull();
+  });
+  it("the header shows the days played this week and opens the page", async () => {
+    await setup({ week: { played: 2, goal: 5, won: false } }).app.start();
+    const pill = () => $(".week-pill")!;
+    expect(pill().textContent).toBe("2/5 giorni");
+    expect(pill().getAttribute("aria-label")).toBe("Questa settimana: 2 giorni su 5. Vedi i tuoi progressi");
+    pill().click(); await flush();
+    expect($("h1")!.textContent).toBe("I tuoi progressi");
+    expect(pill().getAttribute("aria-current")).toBe("page");
+    await setup({ week: { played: 6, goal: 5, won: true } }).app.start();
+    expect(pill().textContent).toBe("6 giorni"); // never "6/5"
+    await setup().app.start(); // an older server sends no week
+    expect($(".week-pill")).toBeNull();
+  });
+  it("the review updates the header and leads to the progress page", async () => {
+    const { api } = await toAnswer(setup({ week: { played: 0, goal: 5, won: false } }));
+    api.review.mockResolvedValueOnce({ ...REVIEW, week: { played: 1, goal: 5, won: false } });
+    $("[data-act=review]")!.click(); await flush();
+    expect($(".week-pill")!.textContent).toBe("1/5 giorni");
+    expect($(".week-card")!.textContent).toContain("Questa settimana hai giocato 1 giorno su 5.");
+    $(".week-card [data-act=progress]")!.click(); await flush();
+    expect($("h1")!.textContent).toBe("I tuoi progressi");
   });
   it("opened during an answer, going back finds it as it was, even through the privacy page", async () => {
     await toAnswer();

@@ -72,7 +72,8 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   await shot(page, "review");
 
   // the round just finished is in the progress page
-  await page.getByRole("button", { name: "Vedi i tuoi progressi" }).click();
+  await expect(page.locator(".week-pill")).toHaveText("1/5 giorni");
+  await page.locator(".week-card").getByRole("button", { name: "Vedi i tuoi progressi" }).click();
   await expect(page.getByRole("heading", { name: "I tuoi progressi", level: 1 })).toBeVisible();
   await expect(page.locator(".day.is-today.is-played")).toHaveCount(1);
   await expect(page.locator(".rounds")).toHaveText(/Round 1\s*1,5 su 2 errori trovati · 1 falso allarme/);
@@ -172,13 +173,15 @@ test("progress: a won week unlocks the PNG, with no horizontal scroll", async ({
   // 14 days in a row up to yesterday: the last full week is always won, whatever today is
   const rounds = Array.from({ length: 14 }, (_, i) => [i + 1, 1, 2, 0, i % 2 ? "cifra" : "fonte"]);
   expect((await request.post("/__e2e/rounds", { data: { token, rounds } })).status()).toBe(200);
-  await page.locator(".avatar").click();
-  await page.getByRole("button", { name: "I tuoi progressi" }).click();
+  await page.locator(".week-pill").click();
   await page.getByRole("button", { name: "Settimana precedente" }).click();
   await expect(page.getByText("Settimana vinta con 7 giorni")).toBeVisible();
   await expect.poll(() => page.locator("#pagella").evaluate((c: HTMLCanvasElement) => c.width)).toBe(1080);
   await shot(page, "progress-won");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  // the last button must not touch the bottom edge of the page (48px; scrollHeight is rounded, so leave a margin)
+  const gap = await page.getByRole("button", { name: "Nuova domanda" }).evaluate(b => document.documentElement.scrollHeight - (b.getBoundingClientRect().bottom + scrollY));
+  expect(gap).toBeGreaterThan(40);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Scarica PNG" }).click();
   expect((await download).suggestedFilename()).toMatch(/^cogilla-\d{4}-\d{2}-\d{2}\.png$/);

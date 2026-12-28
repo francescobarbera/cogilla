@@ -23,7 +23,7 @@ describe("consent", () => {
     await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 403, code: "consent_required" });
     expect((await service.me(USER)).consented).toBe(false);
     await service.consent(USER, { accepted: true });
-    expect(await service.me(USER)).toEqual({ consented: true, privacyUpdated: false, quota: { left: 5, max: 5, resetAt: "2026-11-11T23:00:00.000Z" } });
+    expect(await service.me(USER)).toEqual({ consented: true, privacyUpdated: false, quota: { left: 5, max: 5, resetAt: "2026-11-11T23:00:00.000Z" }, week: { played: 0, goal: 5, won: false } });
   });
 });
 

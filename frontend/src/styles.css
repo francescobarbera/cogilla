@@ -50,6 +50,8 @@ button,input,textarea{font:inherit;color:inherit}
 .wrap{max-width:calc(var(--col) + 48px);margin:0 auto;padding:0 24px}
 @media (max-width:479px){.wrap{padding:0 16px}}
 main{display:flex;flex-direction:column;gap:var(--s4);padding-top:var(--s2);padding-bottom:calc(var(--s8) + 24px);min-height:calc(100vh - 72px)}
+/* .wrap azzera il padding di main: qui la pagina finisce con un pulsante e serve spazio sotto */
+main.review{padding-bottom:var(--s7)}
 .stack>*+*{margin-top:var(--s4)}
 .block{border-radius:var(--r-xl);padding:clamp(22px,5vw,34px) var(--gutter)}
 .block--sea{background:var(--sea)}
@@ -77,6 +79,14 @@ main{display:flex;flex-direction:column;gap:var(--s4);padding-top:var(--s2);padd
 .counter--zero{background:var(--orange)}
 .counter--zero .dots i.off{border-color:var(--ink)}
 @media (max-width:419px){.brand-name{font-size:1.375rem}.cogilla--logo{width:36px;height:36px}.counter{gap:8px;padding:0 11px}.counter .dots{gap:3px}.counter .dots i{width:7px;height:7px}}
+.week-pill{display:inline-flex;align-items:center;gap:var(--s2);min-height:44px;padding:0 14px;border:0;border-radius:var(--pill);background:var(--sea);font:600 var(--fs-xs)/1 var(--font-mono);white-space:nowrap;cursor:pointer}
+.week-pill:hover{background:var(--sea-tint)}
+.week-pill .icon{width:15px;height:15px;stroke-width:2.75}
+.week-pill.is-won{background:var(--cullet-dark);color:var(--white)}
+.week-pill.is-won:hover{background:var(--ink)}
+/* On a phone the donkey alone is the logo, and the counters keep their numbers */
+@media (max-width:559px){.top .brand-name{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.top .counter .dots{display:none}.top .wrap{gap:var(--s2)}}
+@media (max-width:359px){.top .week-pill{padding:0 10px}.top .week-pill .icon{display:none}}
 .avatar{width:44px;height:44px;flex:none;border:0;border-radius:50%;background:var(--ink);color:var(--sand);font:600 var(--fs-sm)/1 var(--font-ui);cursor:pointer}
 .avatar:hover,.avatar[aria-expanded=true]{background:var(--ink-hover)}
 .menu-anchor{position:relative}
@@ -263,6 +273,8 @@ textarea[aria-invalid=true]{box-shadow:inset 5px 0 0 var(--orange)}
 .review .next .hint{margin:0}
 
 /* ---------- progressi ---------- */
+.week-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s3) var(--s5)}
+.week-card p{font-weight:600;flex:1 1 220px;text-wrap:balance}
 .progress h2{font-size:1.375rem;letter-spacing:-.02em;line-height:1.2}
 .progress h2:focus{outline-offset:6px}
 .progress .back{padding:var(--s1) 0}
