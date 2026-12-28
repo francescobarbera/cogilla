@@ -164,8 +164,12 @@ textarea[aria-invalid=true]{box-shadow:inset 5px 0 0 var(--orange)}
 .demo .note .kick{color:var(--orange)}
 .cta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3) 20px;padding-top:var(--s4)}
 .cta .hint{margin:0}
-.foot{display:flex;gap:var(--s5);font-weight:500;font-size:.875rem;margin-top:auto;padding-top:var(--s6)}
-.foot a{padding:12px 0}
+.foot{display:flex;flex-direction:column;gap:var(--s2);font-weight:500;font-size:.875rem;margin-top:auto;padding-top:var(--s6)}
+.makers{display:flex;flex-wrap:wrap;align-items:center;gap:10px var(--s3);padding-top:20px;border-top:1px dashed var(--soft);font-size:var(--fs-sm)}
+.maker{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1.5px solid var(--ink);border-radius:var(--pill);background:var(--paper);font-weight:600;line-height:1.1;text-decoration:none}
+a.maker:hover{background:var(--sea)}
+.foot-links{display:flex;flex-wrap:wrap;gap:0 var(--s5)}
+.foot-links a{padding:12px 0}
 
 /* ---------- consenso, account bloccato ---------- */
 .card{background:var(--paper);border-radius:var(--r-xl);padding:var(--s6) var(--gutter)}
