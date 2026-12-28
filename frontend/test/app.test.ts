@@ -89,7 +89,7 @@ describe("landing and account", () => {
   it("first sign-in requires the single consent checkbox; links go to #termini; no date of birth", async () => {
     const { app, api } = setup({ consented: false });
     await app.start();
-    expect(text()).toContain("Ciao Francesco!");
+    expect(text()).toContain("Ciao Francesco, sono Cogilla!");
     expect($$("input")).toHaveLength(1);
     expect($$("input[type=date]")).toHaveLength(0);
     expect($$(".check a").map(a => a.getAttribute("href"))).toEqual(["#termini", "#privacy"]);
@@ -138,7 +138,7 @@ describe("ask", () => {
     expect(text()).toContain("Nessuna domanda scalata: ne hai ancora 3 su 5 oggi.");
     api.generate.mockResolvedValueOnce({ status: "refused", quota: quota(3) } as never);
     submit("ask"); await flush();
-    expect(text()).toContain("Di questo non parlo");
+    expect(text()).toContain("Di questo Cogilla non parla");
     expect(text()).not.toContain("Prova a riformularla");
     expect(text()).toContain("Nessuna domanda scalata");
   });
@@ -149,7 +149,7 @@ describe("ask", () => {
     type("#q", "x"); submit("ask"); await flush();
     expect($$(".support a").map(a => a.getAttribute("href"))).toEqual(["tel:19696", "tel:0223272327", "tel:112"]);
     expect(text()).toContain("Se stai male, parlane con qualcuno");
-    expect(text()).not.toContain("Di questo non parlo");
+    expect(text()).not.toContain("Di questo Cogilla non parla");
     expect(document.activeElement).toBe($("#q-notice"));
   });
   it("at 0 domande the textarea is disabled and the reset time is shown", async () => {

@@ -28,6 +28,7 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   await page.getByRole("button", { name: "Inizia" }).click();
 
   // ask
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sono Cogilla, chiedimi qualcosa");
   const q = page.getByLabel("La tua domanda");
   await expect(q).toBeFocused();
   await expect(page.locator(".counter")).toContainText("5/5 oggi");
@@ -67,7 +68,7 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   await page.getByRole("button", { name: "Scopri com’è andata" }).click();
 
   // review
-  await expect(page.getByRole("heading", { name: "Com’è andata" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Com’è andata con Cogilla" })).toBeVisible();
   await expect(page.locator(".score .good .big")).toHaveText("1,5/2");
   await expect(page.getByText("½ Vale mezzo")).toBeVisible();
   await expect(page.getByText("Frase scelta bene, motivo sbagliato")).toBeVisible();
@@ -86,7 +87,7 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   await expect(page.locator(".score .good .big")).toHaveText("50%");
   await expect(page.locator(".prize--locked")).toBeVisible();
   await page.getByRole("link", { name: "Indietro" }).click();
-  await expect(page.getByRole("heading", { name: "Com’è andata" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Com’è andata con Cogilla" })).toBeVisible();
   await page.getByRole("button", { name: "Nuova domanda" }).click();
 
   // non-factual question costs nothing
@@ -99,7 +100,7 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   // the content check stops the round, even though the scripted model wrote an answer
   await page.getByLabel("La tua domanda").fill("E2E-ODIO");
   await page.getByRole("button", { name: "Chiedi" }).click();
-  await expect(page.getByText("Di questo non parlo")).toBeVisible();
+  await expect(page.getByText("Di questo Cogilla non parla")).toBeVisible();
   await expect(page.locator(".counter")).toContainText("4/5 oggi");
   await page.getByLabel("La tua domanda").fill("E2E-SUPPORTO");
   await page.getByRole("button", { name: "Chiedi" }).click();

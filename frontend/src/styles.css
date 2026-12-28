@@ -216,7 +216,7 @@ a.maker:hover{background:var(--sea)}
 /* ---------- chiedi ---------- */
 .ask-hero{display:flex;align-items:center;gap:clamp(14px,3vw,24px)}
 .ask-hero>div{min-width:0}
-.ask-hero h1{font-size:clamp(2rem,8vw,3.25rem)}
+.ask-hero h1{font-size:clamp(2rem,8vw,3.25rem);text-wrap:balance}
 .ask-hero .lead{font-size:var(--fs-md);font-weight:500;line-height:1.45;margin-top:10px}
 .composer{display:flex;flex-direction:column;gap:var(--s4)}
 .composer .field{background:var(--paper);border-radius:var(--r-lg);padding:var(--s5) var(--gutter)}
