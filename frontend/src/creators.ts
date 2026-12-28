@@ -3,6 +3,6 @@
 export interface Creator { name: string; email: string }
 
 export const CREATORS: readonly Creator[] = [
-  { name: "Stefano Lupicano", email: "" },
-  { name: "Francesco Barbera", email: "" }
+  { name: "Stefano Lupicano", email: "lupicanos@googlemail.com" },
+  { name: "Francesco Barbera", email: "francesco@barbera.me" }
 ];
