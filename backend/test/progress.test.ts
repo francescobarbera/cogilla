@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ReviewResult } from "../src/exercise.js";
-import { addDays, buildProgress, type DayResults, roundResult, type RoundResult, weekStart } from "../src/progress.js";
+import { addDays, buildProgress, type DayResults, roundResult, type RoundResult, weekStart, weekSummary } from "../src/progress.js";
 import { makeService, USER } from "./helpers.js";
 
 const round = (over: Partial<RoundResult> = {}): RoundResult => ({ found: 1, total: 2, falseAlarms: 0, contested: true, tricks: { cifra: { found: 1, total: 2 } }, ...over });
@@ -76,6 +76,14 @@ describe("buildProgress", () => {
   });
 });
 
+describe("weekSummary", () => {
+  it("counts only the valid days of the current week", () => {
+    const skipped = { day: "2026-12-23", rounds: [round({ contested: false })] };
+    expect(weekSummary([...played("2026-12-14", 7), ...played("2026-12-21", 2), skipped], "2026-12-23")).toEqual({ played: 2, goal: 5, won: false });
+    expect(weekSummary(played("2026-12-21", 6), "2026-12-26")).toEqual({ played: 6, goal: 5, won: true });
+  });
+});
+
 describe("service", () => {
   async function finish(ctx: ReturnType<typeof makeService>) {
     await ctx.service.consent(USER, { accepted: true });
@@ -89,11 +97,20 @@ describe("service", () => {
     const ctx = makeService();
     const token = await finish(ctx);
     await expect(ctx.service.review(USER, { token })).rejects.toMatchObject({ code: "token_used" });
+    expect((await ctx.service.me(USER)).week).toEqual({ played: 1, goal: 5, won: false });
     const p = await ctx.service.progress(USER);
     expect(p.today).toBe("2026-11-11");
     expect(p.weeks[0]!.days[2]).toEqual({ day: "2026-11-11", played: true, rounds: [{ found: 1, total: 2, falseAlarms: 1, contested: true }] });
     expect(p.tricks).toEqual({ cifra: { found: 0, total: 1 }, inventato: { found: 1, total: 1 } });
     expect(JSON.stringify(await ctx.store.results(USER.sub))).not.toMatch(/SEGRETO|Galileo|latino/);
+  });
+  it("the review returns the week with the round just finished in it", async () => {
+    const ctx = makeService();
+    await ctx.service.consent(USER, { accepted: true });
+    const g = await ctx.service.generate(USER, { question: "x" });
+    if (g.status !== "ok") throw new Error("setup");
+    const c = await ctx.service.contest(USER, { token: g.token, objections: [{ sentence: 0, text: "boh" }] });
+    expect((await ctx.service.review(USER, { token: c.token })).week).toEqual({ played: 1, goal: 5, won: false });
   });
   it("a failed save does not cost the user the review", async () => {
     const ctx = makeService();

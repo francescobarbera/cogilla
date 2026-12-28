@@ -35,8 +35,8 @@ export interface UserStore {
   consumeToken(jti: string, expiresAtEpoch: number): Promise<boolean>;
   /** Adds a finished round to its day. Saving the same round id again changes nothing. */
   saveRound(sub: string, day: string, id: string, result: RoundResult): Promise<void>;
-  /** Every day with at least one finished round, oldest first. */
-  results(sub: string): Promise<DayResults[]>;
+  /** Every day with at least one finished round, oldest first, optionally from a given day on. */
+  results(sub: string, from?: string): Promise<DayResults[]>;
   /** Removes every item stored under the Cognito user (profile and round results). Day counters keyed by the Google identity stay until their TTL. */
   deleteAll(sub: string): Promise<void>;
 }
@@ -147,14 +147,14 @@ export class DynamoUserStore implements UserStore {
     }
   }
 
-  async results(sub: string): Promise<DayResults[]> {
+  async results(sub: string, from = ""): Promise<DayResults[]> {
     const out: DayResults[] = [];
     let start: Record<string, unknown> | undefined;
     do {
       const page = await this.doc.send(new QueryCommand({
         TableName: this.table,
-        KeyConditionExpression: "pk = :pk AND begins_with(sk, :result)",
-        ExpressionAttributeValues: { ":pk": pk(sub), ":result": RESULT },
+        KeyConditionExpression: "pk = :pk AND sk BETWEEN :from AND :to",
+        ExpressionAttributeValues: { ":pk": pk(sub), ":from": RESULT + from, ":to": `${RESULT}~` },
         ConsistentRead: true,
         ExclusiveStartKey: start
       }));
@@ -223,8 +223,8 @@ export class MemoryUserStore implements UserStore {
     if (!rounds.has(id)) rounds.set(id, result);
     this.rounds.set(sub, days.set(day, rounds));
   }
-  async results(sub: string): Promise<DayResults[]> {
-    return [...(this.rounds.get(sub) ?? [])].sort(([a], [b]) => a.localeCompare(b)).map(([day, r]) => ({ day, rounds: [...r.values()] }));
+  async results(sub: string, from = ""): Promise<DayResults[]> {
+    return [...(this.rounds.get(sub) ?? [])].filter(([day]) => day >= from).sort(([a], [b]) => a.localeCompare(b)).map(([day, r]) => ({ day, rounds: [...r.values()] }));
   }
   async deleteAll(sub: string) { this.consent.delete(sub); this.rounds.delete(sub); }
 }

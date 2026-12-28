@@ -101,7 +101,10 @@ describe("DynamoUserStore round results", () => {
       .resolvesOnce({ Items: [{ sk: "RESULT#2026-11-10", rounds: [r] }], LastEvaluatedKey: { pk: "USER#u1", sk: "RESULT#2026-11-10" } })
       .resolvesOnce({ Items: [{ sk: "RESULT#2026-11-11", rounds: [r, r] }] });
     expect(await new DynamoUserStore("t").results("u1")).toEqual([{ day: "2026-11-10", rounds: [r] }, { day: "2026-11-11", rounds: [r, r] }]);
-    expect(ddb.commandCalls(QueryCommand)[0]!.args[0].input.ExpressionAttributeValues).toEqual({ ":pk": "USER#u1", ":result": "RESULT#" });
+    expect(ddb.commandCalls(QueryCommand)[0]!.args[0].input.ExpressionAttributeValues).toEqual({ ":pk": "USER#u1", ":from": "RESULT#", ":to": "RESULT#~" });
+    ddb.on(QueryCommand).resolves({ Items: [] });
+    await new DynamoUserStore("t").results("u1", "2026-11-09");
+    expect(ddb.commandCalls(QueryCommand).at(-1)!.args[0].input.ExpressionAttributeValues).toMatchObject({ ":from": "RESULT#2026-11-09" });
   });
 });
 
@@ -122,5 +125,6 @@ describe("MemoryUserStore (same semantics)", () => {
     await s.saveRound("u", "2026-11-11", "a", r);
     await s.saveRound("u", "2026-11-11", "a", r);
     expect(await s.results("u")).toEqual([{ day: "2026-11-11", rounds: [r] }, { day: "2026-11-12", rounds: [r] }]);
+    expect(await s.results("u", "2026-11-12")).toEqual([{ day: "2026-11-12", rounds: [r] }]);
   });
 });

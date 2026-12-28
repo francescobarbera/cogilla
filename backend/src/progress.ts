@@ -84,6 +84,15 @@ function addTricks(into: TrickCounts, from: TrickCounts) {
 }
 const sum = (xs: Totals[]): Totals => xs.reduce((a, x) => ({ found: a.found + x.found, total: a.total + x.total, falseAlarms: a.falseAlarms + x.falseAlarms }), { found: 0, total: 0, falseAlarms: 0 });
 
+/** The current week in short, for the header and the review. */
+export interface WeekSummary { played: number; goal: number; won: boolean }
+/** `results` may hold more than the current week. */
+export function weekSummary(results: DayResults[], today: string): WeekSummary {
+  const start = weekStart(today);
+  const played = results.filter(r => r.day >= start && r.day <= today && r.rounds.some(x => x.contested)).length;
+  return { played, goal: WEEK_GOAL, won: played >= WEEK_GOAL };
+}
+
 export function buildProgress(results: DayResults[], today: string): Progress {
   const byDay = new Map(results.map(r => [r.day, r.rounds]));
   const week = (start: string): ProgressWeek => {

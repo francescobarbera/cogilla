@@ -1,4 +1,4 @@
-import type { Api, DefenceReply, Progress, Quota, Review } from "./api.js";
+import type { Api, DefenceReply, Progress, Quota, Review, WeekSummary } from "./api.js";
 import { ApiError } from "./api.js";
 import type { Auth, Session } from "./auth.js";
 import type { AppConfig } from "./config.js";
@@ -25,7 +25,10 @@ interface Mark { text: string; rounds: Round[]; state: MarkState; err: boolean; 
 
 export interface State {
   screen: Screen; logged: boolean; user: { name: string; givenName: string; email: string; initials: string } | null;
-  quota: Quota; consentChecked: boolean; consentErr: boolean; consentBusy: boolean; consentSaveErr: boolean;
+  quota: Quota;
+  /** The current week, for the header and the review; null until the server sends it. */
+  weekly: WeekSummary | null;
+  consentChecked: boolean; consentErr: boolean; consentBusy: boolean; consentSaveErr: boolean;
   /** /me failed: the quota is unknown, so show an error with retry instead of "0 domande". */
   loadError: boolean;
   /** The last generate failed without a confirmed refund. */
@@ -57,7 +60,7 @@ export function createApp(d: AppDeps) {
   const storage = d.storage ?? sessionStorage;
   const reduce = d.reduceMotion ?? (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const fresh = (): State => ({
-    screen: "landing", logged: false, user: null, quota: { left: 0, max: config.dailyLimit, resetAt: "" }, consentChecked: false, consentErr: false, consentBusy: false, consentSaveErr: false, loadError: false, askErrorUnknown: false, deleteErr: false,
+    screen: "landing", logged: false, user: null, quota: { left: 0, max: config.dailyLimit, resetAt: "" }, weekly: null, consentChecked: false, consentErr: false, consentBusy: false, consentSaveErr: false, loadError: false, askErrorUnknown: false, deleteErr: false,
     askText: "", askStatus: "idle", question: "", sentences: [], token: "", marks: {}, contestHint: false, thinking: false, actionError: false,
     review: null, reviewStatus: "idle", progress: null, progressStatus: "idle", week: 0, day: null, progressPrev: "ask", menu: false, dialog: null, deleting: false, toast: null, prev: "ask", focus: null, blocked: null
   });
@@ -65,9 +68,22 @@ export function createApp(d: AppDeps) {
   const mk = (text: string): Mark => ({ text, rounds: [], state: "draft", err: false, insistText: "" });
 
   /* ---------- common pieces ---------- */
+  /** Days played this week: always in sight, and the way into the progress page. */
+  const weekPill = () => {
+    const w = S.weekly;
+    if (!w) return "";
+    const days = T(w.played === 1 ? "progress.week.days.one" : "progress.week.days.many", { n: w.played, goal: w.goal });
+    return `<button type="button" class="week-pill ${w.won ? "is-won" : ""}" data-act="progress" ${S.screen === "progress" ? 'aria-current="page"' : ""} aria-label="${T(w.won ? "header.week.aria.won" : "header.week.aria", { days })}">${ic(w.won ? "check" : "chart")}<span>${w.won ? T("header.week.won", { n: w.played }) : T("header.week", { n: w.played, goal: w.goal })}</span></button>`;
+  };
+  const weekCard = () => {
+    const w = S.weekly;
+    const status = !w ? "" : w.won ? T("review.week.won") : T(w.played === 1 ? "review.week.one" : "review.week.many", { n: w.played, goal: w.goal });
+    return `<section class="paper week-card">${status ? `<p>${status}</p>` : ""}<button class="btn btn-secondary btn-sm" type="button" data-act="progress">${ic("chart")}${T("review.progress")}</button></section>`;
+  };
   const header = () => !S.logged || !S.user ? "" : `
 <header class="top"><div class="wrap">
   <a class="brand" href="#" data-act="home">${cogilla("base", { cls: "cogilla--logo", small: true })}<span class="brand-name">${T("app.name")}</span></a>
+  ${weekPill()}
   <span class="counter ${S.quota.left === 0 ? "counter--zero" : ""}"><span class="sr-only">${T(S.quota.left === 1 ? "header.left.aria.one" : "header.left.aria", { n: S.quota.left, max: S.quota.max })}</span>
     <span class="dots" aria-hidden="true">${Array.from({ length: S.quota.max }, (_, i) => `<i class="${i < S.quota.left ? "" : "off"}"></i>`).join("")}</span>
     <span aria-hidden="true">${T("header.left", { n: S.quota.left, max: S.quota.max })}</span></span>
@@ -268,12 +284,12 @@ export function createApp(d: AppDeps) {
     <div class="fa"><p class="lbl">${faLbl}</p></div>
   </div>
   ${r.halves ? `<p class="hint half-note">½ ${T("review.halfNote")}</p>` : ""}
+  ${weekCard()}
   <ul class="r-list">${items.join("")}</ul>
   <aside class="remember" aria-labelledby="rem-h"><h2 id="rem-h">${ic("bulb")}${T("review.remember")}</h2><p>${esc(r.tip)}</p></aside>
   <div class="next">
     <button class="btn btn-primary" type="button" data-act="new" ${S.quota.left === 0 ? "disabled" : ""}>${ic("plus")}${T("review.new")}</button>
     <p class="hint">${S.quota.left === 0 ? T("ask.none.body", { max: S.quota.max }) : S.quota.left === 1 ? T("review.left.one") : T("review.left", { n: S.quota.left })}</p>
-    <button class="btn btn-ghost" type="button" data-act="progress">${T("review.progress")}</button>
   </div>
 </main>${dialog()}`;
     },
@@ -437,6 +453,7 @@ export function createApp(d: AppDeps) {
       const me = await api.me();
       storage.removeItem(REAUTH_KEY);
       S.quota = me.quota;
+      S.weekly = me.week ?? null;
       S.loadError = false;
       S.prev = consentJustSaved ? "ask" : !me.consented ? "consent" : me.privacyUpdated ? "news" : "ask";
       if (anchor) return go({ screen: "privacy", focus: "#" + anchor });
@@ -548,6 +565,7 @@ export function createApp(d: AppDeps) {
     go({ screen: "review", reviewStatus: "loading", focus: "#main" }); say(T("answer.thinking"));
     try {
       const r = await api.review(S.token);
+      if (r.week) S.weekly = r.week;
       go({ review: r, reviewStatus: "idle", focus: "#main" });
     } catch (e) {
       if (authFailure(e)) return;
@@ -564,6 +582,8 @@ export function createApp(d: AppDeps) {
     go({ screen: "progress", progressStatus: "loading", menu: false, toast: null, focus: "#main" }); say(T("progress.loading"));
     try {
       const p = await api.progress();
+      const now = p.weeks.at(-1)!;
+      S.weekly = { played: now.daysPlayed, goal: p.goal, won: now.won };
       S.progress = p; S.week = p.weeks.length - 1; S.day = null; S.progressStatus = "idle";
     } catch (e) {
       if (authFailure(e)) return;

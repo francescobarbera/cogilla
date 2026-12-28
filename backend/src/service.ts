@@ -6,7 +6,7 @@ import type { Identity } from "./identity.js";
 import { logEvent } from "./log.js";
 import { type ChatMessage, type Llm, LlmError } from "./openrouter.js";
 import { type DefenceItem, type DefenceReply, defenceMessages, generateMessages, parseDefence, parseGenerated, parseTip, tipMessages } from "./prompts.js";
-import { buildProgress, type Progress, roundResult } from "./progress.js";
+import { buildProgress, type Progress, roundResult, type WeekSummary, weekStart, weekSummary } from "./progress.js";
 import type { UserStore } from "./store.js";
 import { seal, unseal } from "./token.js";
 
@@ -44,10 +44,14 @@ export class Service {
     return { left: Math.max(0, this.d.dailyLimit - used), max: this.d.dailyLimit, resetAt: nextRomeMidnight(at).toISOString() };
   }
 
-  async me(u: User): Promise<{ consented: boolean; privacyUpdated: boolean; quota: Quota }> {
+  async me(u: User): Promise<{ consented: boolean; privacyUpdated: boolean; quota: Quota; week: WeekSummary }> {
     const at = this.now();
-    const [consented, privacyUpdated, used] = await Promise.all([this.d.store.hasConsent(u.sub), this.d.store.privacyUnseen(u.sub), this.d.store.used(u.owner, romeDay(at))]);
-    return { consented, privacyUpdated, quota: this.quotaFrom(used, at) };
+    const [consented, privacyUpdated, used, week] = await Promise.all([this.d.store.hasConsent(u.sub), this.d.store.privacyUnseen(u.sub), this.d.store.used(u.owner, romeDay(at)), this.week(u, romeDay(at))]);
+    return { consented, privacyUpdated, quota: this.quotaFrom(used, at), week };
+  }
+
+  private async week(u: User, today: string): Promise<WeekSummary> {
+    return weekSummary(await this.d.store.results(u.sub, weekStart(today)), today);
   }
 
   async consent(u: User, body: unknown): Promise<{ consented: true }> {
@@ -229,13 +233,14 @@ export class Service {
   }
 
   /** Review: consumes the token (final step), scored server-side; one model call for the tip, falling back to the sealed one. */
-  async review(u: User, body: unknown): Promise<ReviewResult & { tip: string; question: string }> {
+  async review(u: User, body: unknown): Promise<ReviewResult & { tip: string; question: string; week?: WeekSummary }> {
     const ex = await this.open(u, (body as { token?: unknown })?.token);
     await this.consume(ex);
     const result = score(ex);
     // The token is spent, so a failed save must not cost the user the review too.
-    await this.d.store.saveRound(u.sub, romeDay(this.now()), ex.id, roundResult(result))
-      .catch((e: unknown) => logEvent("progress_save_failed", (e as { name?: string }).name));
+    const today = romeDay(this.now());
+    const week = await this.d.store.saveRound(u.sub, today, ex.id, roundResult(result)).then(() => this.week(u, today))
+      .catch((e: unknown) => { logEvent("progress_save_failed", (e as { name?: string }).name); return undefined; });
     const missed = result.items.flatMap(it => (it.kind === "missed" ? [it.trick] : []));
     const caught = result.items.flatMap(it => (it.kind === "catch" ? [it.trick] : []));
     let tip = ex.tip;
@@ -244,7 +249,7 @@ export class Service {
     } catch (e) {
       logEvent("llm_failed", isModelLimit(e) ? "model_limit" : e instanceof LlmError ? e.code : "unknown");
     }
-    return { ...result, tip, question: ex.question };
+    return { ...result, tip, question: ex.question, week };
   }
 
   /** Days, weeks and tricks from the saved round results. The day is the one the round was finished on. */

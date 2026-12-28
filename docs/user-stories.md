@@ -54,6 +54,7 @@ Model calls per exercise: 1 generate (1 credit) + up to 2 defence rounds per obj
 - A week (Monday to Sunday) is won with 5 days out of 7. Weeks won in a row are counted; a lost week is never pointed out.
 - Score ("fiuto"): points found / (planted errors + false alarms), per week, compared with the 4 weeks before when there are enough rounds.
 - Progress per trick type.
+- The days played this week are always in the header, which opens the page; so does the review.
 - Prize for a won week: a "pagella" PNG with no name and no question, to keep or share.
 - No competition between users. Only numbers are stored.
 - Users who accepted an earlier privacy text see a one-time notice of what is now stored.

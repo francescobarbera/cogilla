@@ -7,7 +7,9 @@ export type ReviewItem =
   | { kind: "catch"; sentence: number; text: string; conceded: boolean; reasonRight: boolean; half: boolean; truth: string; trick: Trick }
   | { kind: "falseAlarm"; sentence: number; text: string }
   | { kind: "missed"; sentence: number; text: string; truth: string; trick: Trick };
-export interface Review { items: ReviewItem[]; found: number; total: number; falseAlarms: number; halves: number; tip: string; question: string }
+/** The current week in short. Missing when the server could not read it. */
+export interface WeekSummary { played: number; goal: number; won: boolean }
+export interface Review { items: ReviewItem[]; found: number; total: number; falseAlarms: number; halves: number; tip: string; question: string; week?: WeekSummary }
 export interface Totals { found: number; total: number; falseAlarms: number }
 export interface DayRound extends Totals { contested: boolean }
 export type TrickCounts = Partial<Record<Trick, { found: number; total: number }>>;
@@ -29,7 +31,7 @@ export class ApiError extends Error {
 
 export interface Api {
   /** `privacyUpdated`: the terms were accepted before the current privacy text, and its notice has not been seen. */
-  me(): Promise<{ consented: boolean; privacyUpdated?: boolean; quota: Quota }>;
+  me(): Promise<{ consented: boolean; privacyUpdated?: boolean; quota: Quota; week?: WeekSummary }>;
   consent(): Promise<void>;
   privacySeen(): Promise<void>;
   generate(question: string): Promise<Generated>;
