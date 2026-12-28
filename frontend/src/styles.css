@@ -50,6 +50,8 @@ button,input,textarea{font:inherit;color:inherit}
 .wrap{max-width:calc(var(--col) + 48px);margin:0 auto;padding:0 24px}
 @media (max-width:479px){.wrap{padding:0 16px}}
 main{display:flex;flex-direction:column;gap:var(--s4);padding-top:var(--s2);padding-bottom:calc(var(--s8) + 24px);min-height:calc(100vh - 72px)}
+/* .wrap azzera il padding di main: qui la pagina finisce con un pulsante e serve spazio sotto */
+main.review{padding-bottom:var(--s7)}
 .stack>*+*{margin-top:var(--s4)}
 .block{border-radius:var(--r-xl);padding:clamp(22px,5vw,34px) var(--gutter)}
 .block--sea{background:var(--sea)}
