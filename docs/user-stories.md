@@ -47,13 +47,25 @@ Model calls per exercise: 1 generate (1 credit) + up to 2 defence rounds per obj
 - All strings in a catalogue (it.json); English file later.
 - Static privacy page (what we store: Google identity, daily counter; nothing else).
 
+## After the MVP
+
+**S8 — Progress and weekly prize.** As a user I see how my days and weeks are going and get something when I keep at it.
+- Practice and skill are separate. A day counts with one finished round where at least one sentence was contested, right or wrong. The score never costs a day.
+- A week (Monday to Sunday) is won with 5 days out of 7. Weeks won in a row are counted; a lost week is never pointed out.
+- Score ("fiuto"): points found / (planted errors + false alarms), per week, compared with the 4 weeks before when there are enough rounds.
+- Progress per trick type.
+- Prize for a won week: a "pagella" PNG with no name and no question, to keep or share.
+- No competition between users. Only numbers are stored.
+- Users who accepted an earlier privacy text see a one-time notice of what is now stored.
+
 ## Decided
+
+Weekly goal 5 days out of 7 rather than consecutive days (Francesco, 2026-12-23). It replaces the earlier choices to leave out streaks and to postpone the progress history.
 
 Defence dialogue kept in MVP (Francesco, 2026-11-11): the AI argues back, 2 attempts per sentence.
 
 ## Later (kept)
 - Adaptive difficulty from past reviews.
-- Private progress history.
 - Class mode with a teacher code and anonymised results.
 - Shareable review link.
 - Paid plan for more credits.
@@ -64,4 +76,4 @@ Defence dialogue kept in MVP (Francesco, 2026-11-11): the AI argues back, 2 atte
 - Suggested questions / canned example / difficulty picker: the user's first move is asking; a placeholder is enough.
 - Separate select and contest screens: merged into S3.
 - Admin dashboard and cost alert: env vars + OpenRouter limit and dashboard cover it.
-- Resume exercise, last-credit warning, streaks, glossary, readability theme, child-with-adult mode, topic packs, prompt versioning.
+- Resume exercise, last-credit warning, glossary, readability theme, child-with-adult mode, topic packs, prompt versioning.

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { mockClient } from "aws-sdk-client-mock";
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
-import { BatchWriteCommand, DynamoDBDocumentClient, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { PRIVACY_VERSION } from "../src/config.js";
 import { DynamoUserStore, MemoryUserStore } from "../src/store.js";
 
 const ddb = mockClient(DynamoDBDocumentClient);
@@ -61,6 +62,49 @@ describe("DynamoUserStore daily counter", () => {
   });
 });
 
+describe("DynamoUserStore privacy notice", () => {
+  it("is unseen only for an earlier acceptance without the current version", async () => {
+    const s = new DynamoUserStore("t"), consentAt = "2026-11-12T10:00:00.000Z";
+    for (const [item, unseen] of [
+      [undefined, false],
+      [{ consentAt, consentVersion: "2026-11-11" }, true],
+      [{ consentAt, consentVersion: "2026-11-11", privacySeen: PRIVACY_VERSION }, false],
+      [{ consentAt, consentVersion: PRIVACY_VERSION }, false]
+    ] as const) {
+      ddb.on(GetCommand).resolves({ Item: item });
+      expect(await s.privacyUnseen("u1")).toBe(unseen);
+    }
+  });
+  it("keeps the original acceptance when the notice is seen", async () => {
+    ddb.on(UpdateCommand).resolves({});
+    await new DynamoUserStore("t").savePrivacySeen("u1");
+    const input = ddb.commandCalls(UpdateCommand)[0]!.args[0].input;
+    expect(input.Key).toEqual({ pk: "USER#u1", sk: "PROFILE" });
+    expect(input.UpdateExpression).toBe("SET privacySeen = :version");
+  });
+});
+
+describe("DynamoUserStore round results", () => {
+  const r = { found: 1, total: 2, falseAlarms: 0, contested: true, tricks: { cifra: { found: 1, total: 2 } } };
+  it("appends to the day under the user, once per round id", async () => {
+    ddb.on(UpdateCommand).resolvesOnce({}).rejectsOnce(ccf());
+    const s = new DynamoUserStore("t");
+    await s.saveRound("u1", "2026-11-11", "ex1", r);
+    await expect(s.saveRound("u1", "2026-11-11", "ex1", r)).resolves.toBeUndefined();
+    const input = ddb.commandCalls(UpdateCommand)[0]!.args[0].input;
+    expect(input.Key).toEqual({ pk: "USER#u1", sk: "RESULT#2026-11-11" });
+    expect(input.ConditionExpression).toBe("attribute_not_exists(#ids) OR NOT contains(#ids, :id)");
+    expect(input.ExpressionAttributeValues).toEqual({ ":none": [], ":round": [r], ":ids": new Set(["ex1"]), ":id": "ex1" });
+  });
+  it("reads every page of results and nothing else of the user", async () => {
+    ddb.on(QueryCommand)
+      .resolvesOnce({ Items: [{ sk: "RESULT#2026-11-10", rounds: [r] }], LastEvaluatedKey: { pk: "USER#u1", sk: "RESULT#2026-11-10" } })
+      .resolvesOnce({ Items: [{ sk: "RESULT#2026-11-11", rounds: [r, r] }] });
+    expect(await new DynamoUserStore("t").results("u1")).toEqual([{ day: "2026-11-10", rounds: [r] }, { day: "2026-11-11", rounds: [r, r] }]);
+    expect(ddb.commandCalls(QueryCommand)[0]!.args[0].input.ExpressionAttributeValues).toEqual({ ":pk": "USER#u1", ":result": "RESULT#" });
+  });
+});
+
 describe("MemoryUserStore (same semantics)", () => {
   it("caps, refunds and separates days", async () => {
     const s = new MemoryUserStore();
@@ -71,5 +115,12 @@ describe("MemoryUserStore (same semantics)", () => {
     expect(await s.reserve("u", "d2", 3)).toBe(1);
     await s.refund("u", "d3");
     expect(await s.used("u", "d3")).toBe(0);
+  });
+  it("saves a round once and returns the days in order", async () => {
+    const s = new MemoryUserStore(), r = { found: 1, total: 1, falseAlarms: 0, contested: true, tricks: {} };
+    await s.saveRound("u", "2026-11-12", "b", r);
+    await s.saveRound("u", "2026-11-11", "a", r);
+    await s.saveRound("u", "2026-11-11", "a", r);
+    expect(await s.results("u")).toEqual([{ day: "2026-11-11", rounds: [r] }, { day: "2026-11-12", rounds: [r] }]);
   });
 });

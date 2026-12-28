@@ -40,7 +40,7 @@ describe("DaStack", () => {
   it("protects every API route with the Cognito JWT authorizer", () => {
     const routes = t.findResources("AWS::ApiGatewayV2::Route");
     const keys = Object.values(routes).map(r => r.Properties.RouteKey).sort();
-    expect(keys).toEqual(["DELETE /account", "GET /me", "POST /consent", "POST /contest", "POST /exercise", "POST /insist", "POST /review"]);
+    expect(keys).toEqual(["DELETE /account", "GET /me", "GET /progress", "POST /consent", "POST /contest", "POST /exercise", "POST /insist", "POST /review"]);
     for (const r of Object.values(routes)) expect(r.Properties.AuthorizationType).toBe("JWT");
     t.hasResourceProperties("AWS::ApiGatewayV2::Authorizer", { AuthorizerType: "JWT" });
   });

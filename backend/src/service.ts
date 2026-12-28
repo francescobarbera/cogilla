@@ -6,6 +6,7 @@ import type { Identity } from "./identity.js";
 import { logEvent } from "./log.js";
 import { type ChatMessage, type Llm, LlmError } from "./openrouter.js";
 import { type DefenceItem, type DefenceReply, defenceMessages, generateMessages, parseDefence, parseGenerated, parseTip, tipMessages } from "./prompts.js";
+import { buildProgress, type Progress, roundResult } from "./progress.js";
 import type { UserStore } from "./store.js";
 import { seal, unseal } from "./token.js";
 
@@ -43,13 +44,19 @@ export class Service {
     return { left: Math.max(0, this.d.dailyLimit - used), max: this.d.dailyLimit, resetAt: nextRomeMidnight(at).toISOString() };
   }
 
-  async me(u: User): Promise<{ consented: boolean; quota: Quota }> {
+  async me(u: User): Promise<{ consented: boolean; privacyUpdated: boolean; quota: Quota }> {
     const at = this.now();
-    const [consented, used] = await Promise.all([this.d.store.hasConsent(u.sub), this.d.store.used(u.owner, romeDay(at))]);
-    return { consented, quota: this.quotaFrom(used, at) };
+    const [consented, privacyUpdated, used] = await Promise.all([this.d.store.hasConsent(u.sub), this.d.store.privacyUnseen(u.sub), this.d.store.used(u.owner, romeDay(at))]);
+    return { consented, privacyUpdated, quota: this.quotaFrom(used, at) };
   }
 
   async consent(u: User, body: unknown): Promise<{ consented: true }> {
+    // Seeing the notice of a new privacy text is not a new acceptance: it needs an existing one.
+    if ((body as { seen?: unknown })?.seen === true) {
+      await this.requireConsent(u);
+      await this.d.store.savePrivacySeen(u.sub);
+      return { consented: true };
+    }
     if ((body as { accepted?: unknown })?.accepted !== true) throw new ApiError(400, "consent_required");
     await this.d.store.saveConsent(u.sub, this.now());
     return { consented: true };
@@ -226,6 +233,9 @@ export class Service {
     const ex = await this.open(u, (body as { token?: unknown })?.token);
     await this.consume(ex);
     const result = score(ex);
+    // The token is spent, so a failed save must not cost the user the review too.
+    await this.d.store.saveRound(u.sub, romeDay(this.now()), ex.id, roundResult(result))
+      .catch((e: unknown) => logEvent("progress_save_failed", (e as { name?: string }).name));
     const missed = result.items.flatMap(it => (it.kind === "missed" ? [it.trick] : []));
     const caught = result.items.flatMap(it => (it.kind === "catch" ? [it.trick] : []));
     let tip = ex.tip;
@@ -235,6 +245,11 @@ export class Service {
       logEvent("llm_failed", isModelLimit(e) ? "model_limit" : e instanceof LlmError ? e.code : "unknown");
     }
     return { ...result, tip, question: ex.question };
+  }
+
+  /** Days, weeks and tricks from the saved round results. The day is the one the round was finished on. */
+  async progress(u: User): Promise<Progress> {
+    return buildProgress(await this.d.store.results(u.sub), romeDay(this.now()));
   }
 
   /**

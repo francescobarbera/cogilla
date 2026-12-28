@@ -9,6 +9,12 @@ export function dailyLimitFromEnv(raw: string | undefined): number {
   return Math.min(MAX_DAILY_LIMIT, Math.max(MIN_DAILY_LIMIT, n));
 }
 
+/**
+ * Date of the privacy text in force. Raise it when what we store changes: users who accepted an
+ * earlier text see the notice (news.* in the catalogue) once, before they play again.
+ */
+export const PRIVACY_VERSION = "2026-12-23";
+
 export const MAX_QUESTION_CHARS = 300;
 export const MAX_OBJECTION_CHARS = 280;
 export const MAX_ATTEMPTS = 2;

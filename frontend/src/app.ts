@@ -1,9 +1,11 @@
-import type { Api, DefenceReply, Quota, Review } from "./api.js";
+import type { Api, DefenceReply, Progress, Quota, Review } from "./api.js";
 import { ApiError } from "./api.js";
 import type { Auth, Session } from "./auth.js";
 import type { AppConfig } from "./config.js";
 import { fmtNumber, t as T } from "./i18n.js";
 import { cogilla, type Mood } from "./mascot.js";
+import { canSharePng, drawPagella, savePng, toPng } from "./pagella.js";
+import { progressPage } from "./progress.js";
 
 /*
  * The screens keep the structure of the first mock (design/app.js): one column, the same states and copy keys,
@@ -15,7 +17,7 @@ const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", 
 const ic = (n: string, label?: string) => `<svg class="icon" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}><use href="#i-${n}"/></svg>`;
 const PH = [1, 2, 3, 4, 5].map(n => T("ask.placeholder." + n));
 
-type Screen = "landing" | "consent" | "ask" | "answer" | "review" | "privacy" | "blocked";
+type Screen = "landing" | "consent" | "news" | "ask" | "answer" | "review" | "progress" | "privacy" | "blocked";
 type AskStatus = "idle" | "empty" | "loading" | "rephrase" | "refused" | "error" | "none" | "limit";
 type MarkState = "draft" | "pending" | "defended" | "insisting" | "conceded" | "closed" | "gaveup";
 interface Round { user: string; ai: string; verdict: "concede" | "defend" }
@@ -31,6 +33,9 @@ export interface State {
   askText: string; askStatus: AskStatus; question: string; sentences: string[]; token: string;
   marks: Record<number, Mark>; contestHint: boolean; thinking: boolean; actionError: false | "error" | "limit";
   review: Review | null; reviewStatus: "idle" | "loading" | "error";
+  progress: Progress | null; progressStatus: "idle" | "loading" | "error";
+  /** Index of the week shown, the day picked in it, and where "Indietro" goes. */
+  week: number; day: string | null; progressPrev: Screen;
   menu: boolean; dialog: "delete" | null; deleting: boolean; toast: string | null; prev: Screen; focus: string | null;
   /** Why the "blocked" screen is shown: 403 identity_unavailable, or a 401 right after a sign-in redirect. */
   blocked: "identity" | "session" | null;
@@ -54,7 +59,7 @@ export function createApp(d: AppDeps) {
   const fresh = (): State => ({
     screen: "landing", logged: false, user: null, quota: { left: 0, max: config.dailyLimit, resetAt: "" }, consentChecked: false, consentErr: false, consentBusy: false, consentSaveErr: false, loadError: false, askErrorUnknown: false, deleteErr: false,
     askText: "", askStatus: "idle", question: "", sentences: [], token: "", marks: {}, contestHint: false, thinking: false, actionError: false,
-    review: null, reviewStatus: "idle", menu: false, dialog: null, deleting: false, toast: null, prev: "ask", focus: null, blocked: null
+    review: null, reviewStatus: "idle", progress: null, progressStatus: "idle", week: 0, day: null, progressPrev: "ask", menu: false, dialog: null, deleting: false, toast: null, prev: "ask", focus: null, blocked: null
   });
   let S = fresh();
   const mk = (text: string): Mark => ({ text, rounds: [], state: "draft", err: false, insistText: "" });
@@ -70,6 +75,7 @@ export function createApp(d: AppDeps) {
     <button class="avatar" type="button" data-act="menu" aria-expanded="${S.menu}" aria-controls="account-menu" aria-label="${esc(T("header.account", { name: S.user.givenName || S.user.name }))}">${esc(S.user.initials)}</button>
     ${S.menu ? `<nav class="menu" id="account-menu" aria-label="${esc(T("header.account", { name: S.user.givenName || S.user.name }))}">
       <div class="menu-who"><strong>${esc(S.user.name)}</strong><span>${esc(S.user.email)}</span></div>
+      <button type="button" data-act="progress">${ic("chart")}${T("progress.title")}</button>
       <a href="#privacy" data-act="privacy">${ic("shield")}${T("menu.privacy")}</a>
       <button type="button" data-act="logout">${ic("logout")}${T("menu.logout")}</button>
       <button type="button" class="danger" data-act="ask-delete">${ic("trash")}${T("menu.delete")}</button>
@@ -83,7 +89,7 @@ export function createApp(d: AppDeps) {
       `<li class="${j < i ? "done" : ""}" ${j === i ? 'aria-current="step"' : ""}><span class="n" aria-hidden="true">${j < i ? "✓" : j + 1}</span>${T("steps." + x)}</li>`).join("")}</ol>`;
   };
   const footer = () => `<footer class="foot"><a href="#privacy" data-act="privacy">${T("footer.privacy")}</a><a href="#termini" data-act="privacy" data-anchor="termini">${T("footer.terms")}</a></footer>`;
-  const errorNotice = (prefix: "answer.error" | "review.error" | "load.error", retryAct: string) => `<div class="notice notice--warn" role="alert">${ic("alert")}<div><strong>${T(prefix + ".title")}</strong><p>${T(prefix + ".body")}</p>
+  const errorNotice = (prefix: "answer.error" | "review.error" | "progress.error" | "load.error", retryAct: string) => `<div class="notice notice--warn" role="alert">${ic("alert")}<div><strong>${T(prefix + ".title")}</strong><p>${T(prefix + ".body")}</p>
     <button class="btn btn-secondary btn-sm" type="button" data-act="${retryAct}">${ic("refresh")}${T(prefix + ".retry")}</button></div></div>`;
 
   /** The landing example: the wrong part of the sentence is marked the way a doubt is marked in the app. */
@@ -137,6 +143,17 @@ export function createApp(d: AppDeps) {
   </div>
 </main>`;
     },
+
+    news: () => `
+<main id="main" class="wrap view" tabindex="-1">
+  <div class="card consent">
+    ${cogilla("base", { cls: "cogilla--card" })}
+    <h1 class="consent-title">${T("news.title")}</h1>
+    <p>${T("news.body")}</p>
+    <p class="hint">${T("news.privacy", { privacy: `<a href="#privacy" data-act="privacy">${T("consent.privacy")}</a>` })}</p>
+    <button class="btn btn-primary btn-block" type="button" data-act="news-seen">${T("news.ok")}</button>
+  </div>
+</main>`,
 
     ask: () => {
       const failed = S.loadError, none = !failed && S.quota.left === 0, st: AskStatus = none ? "none" : S.askStatus, busy = st === "loading";
@@ -256,9 +273,17 @@ export function createApp(d: AppDeps) {
   <div class="next">
     <button class="btn btn-primary" type="button" data-act="new" ${S.quota.left === 0 ? "disabled" : ""}>${ic("plus")}${T("review.new")}</button>
     <p class="hint">${S.quota.left === 0 ? T("ask.none.body", { max: S.quota.max }) : S.quota.left === 1 ? T("review.left.one") : T("review.left", { n: S.quota.left })}</p>
+    <button class="btn btn-ghost" type="button" data-act="progress">${T("review.progress")}</button>
   </div>
 </main>${dialog()}`;
     },
+
+    progress: () => `${header()}
+<main id="main" class="wrap view review progress" tabindex="-1">
+  <a href="#" class="back" data-act="progress-back">${ic("back")}${T("privacy.back")}</a>
+  ${S.progress && S.progressStatus === "idle" ? progressPage({ data: S.progress, week: S.week, day: S.day, canShare: canSharePng(), newQuestion: S.progressPrev !== "answer" }, ic)
+    : `<h1 class="progress-h">${T("progress.title")}</h1>${S.progressStatus === "error" ? errorNotice("progress.error", "progress") : `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("progress.loading")}</p></div>`}`}
+</main>${dialog()}`,
 
     privacy: () => {
       const model = config.privacyModel || T("privacy.model"), email = config.contactEmail || T("privacy.contact.email");
@@ -329,10 +354,41 @@ export function createApp(d: AppDeps) {
       (dlg.querySelector("[data-act=cancel-delete]") as HTMLElement | null)?.focus();
     }
     if (S.focus) { (document.querySelector(S.focus) as HTMLElement | null)?.focus({ preventScroll: false }); S.focus = null; }
+    showPagella();
     clearInterval(phTimer);
     const q = document.getElementById("q") as HTMLTextAreaElement | null;
     if (q && !q.disabled && !reduce) { let i = 0; phTimer = setInterval(() => { i = (i + 1) % PH.length; q.placeholder = PH[i]!; }, 3500); }
   }
+  /** The prize of the week shown. It is drawn once per week and copied in when the page is rendered again. */
+  let prize: { week: string; canvas: HTMLCanvasElement; png: Promise<Blob> } | null = null;
+  function showPagella() {
+    const slot = document.getElementById("pagella") as HTMLCanvasElement | null, w = S.progress?.weeks[S.week];
+    if (!slot || !w) return;
+    const id = JSON.stringify(w);
+    if (prize?.week !== id) {
+      const canvas = document.createElement("canvas");
+      prize = { week: id, canvas, png: drawPagella(canvas, w).then(() => toPng(canvas)) };
+      prize.png.catch(() => {});
+    }
+    const { canvas, png } = prize;
+    const copy = () => { slot.width = canvas.width; slot.height = canvas.height; slot.getContext("2d")?.drawImage(canvas, 0, 0); };
+    png.then(copy).catch(() => { slot.hidden = true; });
+  }
+  async function exportPagella(share: boolean) {
+    const w = S.progress?.weeks[S.week];
+    if (!prize || !w) return;
+    const name = `cogilla-${w.start}.png`;
+    try {
+      const blob = await prize.png;
+      if (share) await navigator.share({ files: [new File([blob], name, { type: "image/png" })] });
+      else savePng(blob, name);
+    } catch (e) {
+      if ((e as { name?: string }).name === "AbortError") return; // the share sheet was closed
+      prize = null;
+      go({ toast: T("pagella.error") });
+    }
+  }
+
   const go = (patch: Partial<State>) => { Object.assign(S, patch); render(); };
   const say = (msg: string) => { live.textContent = ""; setTimeout(() => (live.textContent = msg), 30); };
 
@@ -382,7 +438,7 @@ export function createApp(d: AppDeps) {
       storage.removeItem(REAUTH_KEY);
       S.quota = me.quota;
       S.loadError = false;
-      S.prev = me.consented || consentJustSaved ? "ask" : "consent";
+      S.prev = consentJustSaved ? "ask" : !me.consented ? "consent" : me.privacyUpdated ? "news" : "ask";
       if (anchor) return go({ screen: "privacy", focus: "#" + anchor });
       return go({ screen: S.prev, askStatus: "idle", focus: S.prev === "ask" ? "#q" : "#main" });
     } catch (e) {
@@ -499,6 +555,23 @@ export function createApp(d: AppDeps) {
     }
   }
 
+  async function openProgress() {
+    if (S.screen !== "progress") {
+      const from = S.screen === "privacy" ? S.prev : S.screen;
+      if (from !== "progress") S.progressPrev = from;
+    }
+    if (location.hash) history.replaceState(null, "", location.pathname);
+    go({ screen: "progress", progressStatus: "loading", menu: false, toast: null, focus: "#main" }); say(T("progress.loading"));
+    try {
+      const p = await api.progress();
+      S.progress = p; S.week = p.weeks.length - 1; S.day = null; S.progressStatus = "idle";
+    } catch (e) {
+      if (authFailure(e)) return;
+      S.progressStatus = "error";
+    }
+    if (S.screen === "progress") go({ focus: "#main" }); // the user may have left while it was loading
+  }
+
   async function confirmDelete() {
     go({ deleting: true, deleteErr: false });
     try {
@@ -546,6 +619,18 @@ export function createApp(d: AppDeps) {
       case "retry-action": if (lastAction) void lastAction(); return;
       case "review": void loadReview(); return;
       case "retry-review": void loadReview(); return;
+      case "progress": void openProgress(); return;
+      case "progress-back": return go({ screen: S.progressPrev, toast: null, focus: "#main" });
+      case "week": {
+        // The arrows keep the focus so they can be pressed again; at either end it goes to the week's title.
+        const next = id < S.week ? id - 1 : id + 1, more = next >= 0 && next < (S.progress?.weeks.length ?? 0);
+        return go({ week: id, day: null, toast: null, focus: el.classList.contains("round-btn") && more ? `.week-nav [data-id="${next}"]` : "#week-h" });
+      }
+      case "day": return go({ day: el.dataset.day!, toast: null, focus: `[data-day="${el.dataset.day}"]` });
+      case "pagella-save": void exportPagella(false); return;
+      case "pagella-share": void exportPagella(true); return;
+      // If saving fails the notice comes back next time: it never stands between the user and the game.
+      case "news-seen": api.privacySeen().catch(() => {}); return go({ screen: "ask", askStatus: "idle", focus: "#q" });
       case "retry-load": void loadMe(); return;
       case "new": return go({ screen: "ask", askText: "", askStatus: "idle", marks: {}, token: "", review: null, question: "", sentences: [], focus: "#q" });
     }

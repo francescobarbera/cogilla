@@ -38,6 +38,7 @@ const ROUTES: Record<string, (s: Service, u: User, body: unknown) => Promise<unk
   "POST /contest": (s, u, b) => s.contest(u, b),
   "POST /insist": (s, u, b) => s.insist(u, b),
   "POST /review": (s, u, b) => s.review(u, b),
+  "GET /progress": (s, u) => s.progress(u),
   "DELETE /account": (s, u) => s.deleteAccount(u)
 };
 
