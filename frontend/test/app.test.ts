@@ -329,6 +329,13 @@ describe("functional review fixes", () => {
     expect(text()).toContain("Ne hai di nuovo 4 a mezzanotte");
     expect(document.body.innerHTML).not.toContain("{max}");
   });
+  it("shows one dot per domanda only while they fit in the header", async () => {
+    let c = setup({ left: 4 }); await c.app.start();
+    expect(document.querySelectorAll(".counter .dots i")).toHaveLength(5);
+    c = setup({ left: 19, max: 20 }); await c.app.start();
+    expect($(".counter .dots")).toBeNull();
+    expect($(".counter")!.textContent).toContain("19/20 oggi");
+  });
   it("privacy says we store when the terms were accepted", async () => {
     const { app } = setup({ logged: false }); await app.start();
     $("[data-act=privacy]")!.click();

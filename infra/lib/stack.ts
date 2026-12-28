@@ -29,6 +29,8 @@ export interface DaConfig {
   dailyLimit: number;
   /** Max model calls per Google identity per Rome day (1–1000); defaults to 100 (see README). */
   modelDailyLimit?: number;
+  /** Root domain of the site, e.g. example.com. www.<domain> redirects to it. The Amplify domain association itself is made by hand (see README). */
+  customDomain?: string;
   /** Extra allowed origins, e.g. http://localhost:5173 for a non-prod preview. */
   extraOrigins: string[];
 }
@@ -37,15 +39,21 @@ export class DaStack extends Stack {
   constructor(scope: Construct, id: string, props: StackProps & { config: DaConfig }) {
     super(scope, id, props);
     const c = props.config;
-    if (!Number.isInteger(c.dailyLimit) || c.dailyLimit < 3 || c.dailyLimit > 5) throw new Error("dailyLimit must be 3–5");
+    if (!Number.isInteger(c.dailyLimit) || c.dailyLimit < 3 || c.dailyLimit > 20) throw new Error("dailyLimit must be 3–20");
     const modelDailyLimit = c.modelDailyLimit ?? 100;
     if (!Number.isInteger(modelDailyLimit) || modelDailyLimit < 1 || modelDailyLimit > 1000) throw new Error("modelDailyLimit must be 1–1000");
+
+    if (c.customDomain !== undefined && !/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(c.customDomain)) throw new Error("customDomain must be a bare domain, e.g. example.com");
 
     /* ---------- frontend hosting (Amplify, manual deploys; no repo connection, no auto-publish) ---------- */
     const amplifyApp = new CfnApp(this, "Web", {
       name: "cogilla",
       platform: "WEB",
-      customRules: [{ source: "/<*>", target: "/index.html", status: "404-200" }],
+      customRules: [
+        // Must come before the catch-all: Amplify applies the first rule that matches.
+        ...(c.customDomain ? [{ source: `https://www.${c.customDomain}`, target: `https://${c.customDomain}`, status: "301" }] : []),
+        { source: "/<*>", target: "/index.html", status: "404-200" }
+      ],
       customHeaders: [
         "customHeaders:",
         "  - pattern: '**'",
@@ -62,7 +70,9 @@ export class DaStack extends Stack {
     });
     const branchName = "main";
     const appUrl = `https://${branchName}.${amplifyApp.attrDefaultDomain}`;
-    const origins = [appUrl, ...c.extraOrigins];
+    const siteUrl = c.customDomain ? `https://${c.customDomain}` : appUrl;
+    // The Amplify address keeps working next to the custom domain.
+    const origins = [...new Set([siteUrl, appUrl, ...c.extraOrigins])];
 
     /* ---------- auth: Cognito with Google as the only identity provider ---------- */
     const pool = new cognito.UserPool(this, "Users", {
@@ -193,7 +203,7 @@ export class DaStack extends Stack {
       ]
     });
 
-    new CfnOutput(this, "AppUrl", { value: appUrl });
+    new CfnOutput(this, "AppUrl", { value: siteUrl });
     new CfnOutput(this, "ApiUrl", { value: api.apiEndpoint });
     new CfnOutput(this, "CognitoDomain", { value: domain.baseUrl() });
     new CfnOutput(this, "UserPoolClientId", { value: client.userPoolClientId });

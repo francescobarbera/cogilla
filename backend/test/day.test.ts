@@ -31,11 +31,12 @@ describe("MODEL_DAILY_LIMIT", () => {
 });
 
 describe("DAILY_LIMIT", () => {
-  it("defaults to 5 and stays within 3–5", () => {
+  it("defaults to 5 and stays within 3–20", () => {
     expect(dailyLimitFromEnv(undefined)).toBe(5);
     expect(dailyLimitFromEnv("abc")).toBe(5);
     expect(dailyLimitFromEnv("4")).toBe(4);
     expect(dailyLimitFromEnv("1")).toBe(3);
-    expect(dailyLimitFromEnv("50")).toBe(5);
+    expect(dailyLimitFromEnv("20")).toBe(20);
+    expect(dailyLimitFromEnv("50")).toBe(20);
   });
 });

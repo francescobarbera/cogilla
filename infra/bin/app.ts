@@ -21,6 +21,7 @@ const config: DaConfig = {
   contactEmail: need("contactEmail"),
   dailyLimit: Number(ctx("dailyLimit") ?? "5"),
   modelDailyLimit: ctx("modelDailyLimit") ? Number(ctx("modelDailyLimit")) : undefined,
+  customDomain: ctx("customDomain") || undefined,
   extraOrigins: (ctx("extraOrigins") ?? "").split(",").map(s => s.trim()).filter(Boolean)
 };
 

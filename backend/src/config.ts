@@ -1,8 +1,8 @@
 export const DEFAULT_DAILY_LIMIT = 5;
 export const MIN_DAILY_LIMIT = 3;
-export const MAX_DAILY_LIMIT = 5;
+export const MAX_DAILY_LIMIT = 20;
 
-/** Reads DAILY_LIMIT (3–5). Anything missing or invalid falls back to the default; out-of-range values are clamped. */
+/** Reads DAILY_LIMIT (3–20). Anything missing or invalid falls back to the default; out-of-range values are clamped. */
 export function dailyLimitFromEnv(raw: string | undefined): number {
   const n = Number.parseInt(raw ?? "", 10);
   if (!Number.isFinite(n)) return DEFAULT_DAILY_LIMIT;
@@ -23,7 +23,7 @@ export const TOKEN_TTL_SECONDS = 2 * 60 * 60;
 /**
  * Daily model-call cap per Google identity (MODEL_DAILY_LIMIT, 1–1000). Default 100: a long answer
  * (7 sentences) fully contested and insisted uses 1 generate + 7 contest + 7 insist + 1 review = 16
- * calls; 5 domande = 80; the remaining ~20 cover refused/rephrase retries.
+ * calls; 5 domande = 80; the remaining ~20 cover refused/rephrase retries. Raise it with DAILY_LIMIT (about 20 per domanda).
  * Refused and rephrase answers count, because the model was called.
  */
 export const DEFAULT_MODEL_DAILY_LIMIT = 100;

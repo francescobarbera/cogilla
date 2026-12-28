@@ -15,6 +15,8 @@ import { progressPage } from "./progress.js";
  */
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const ic = (n: string, label?: string) => `<svg class="icon" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}><use href="#i-${n}"/></svg>`;
+/** Above this, the header shows only the number of domande left: one dot each would not fit. */
+const MAX_DOTS = 5;
 const PH = [1, 2, 3, 4, 5].map(n => T("ask.placeholder." + n));
 
 type Screen = "landing" | "consent" | "news" | "ask" | "answer" | "review" | "progress" | "privacy" | "blocked";
@@ -85,7 +87,7 @@ export function createApp(d: AppDeps) {
   <a class="brand" href="#" data-act="home">${cogilla("base", { cls: "cogilla--logo", small: true })}<span class="brand-name">${T("app.name")}</span></a>
   ${weekPill()}
   <span class="counter ${S.quota.left === 0 ? "counter--zero" : ""}"><span class="sr-only">${T(S.quota.left === 1 ? "header.left.aria.one" : "header.left.aria", { n: S.quota.left, max: S.quota.max })}</span>
-    <span class="dots" aria-hidden="true">${Array.from({ length: S.quota.max }, (_, i) => `<i class="${i < S.quota.left ? "" : "off"}"></i>`).join("")}</span>
+    ${S.quota.max > MAX_DOTS ? "" : `<span class="dots" aria-hidden="true">${Array.from({ length: S.quota.max }, (_, i) => `<i class="${i < S.quota.left ? "" : "off"}"></i>`).join("")}</span>`}
     <span aria-hidden="true">${T("header.left", { n: S.quota.left, max: S.quota.max })}</span></span>
   <div class="menu-anchor">
     <button class="avatar" type="button" data-act="menu" aria-expanded="${S.menu}" aria-controls="account-menu" aria-label="${esc(T("header.account", { name: S.user.givenName || S.user.name }))}">${esc(S.user.initials)}</button>
