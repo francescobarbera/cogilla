@@ -68,14 +68,14 @@ async function toAnswer(ctx = setup()) {
 beforeEach(() => { history.replaceState(null, "", "/"); });
 
 describe("landing and account", () => {
-  it("logged out: name, tagline and a single Google action, no email/password", async () => {
+  it("logged out: name, tagline and Google as the only action, no email/password", async () => {
     const { app, auth } = setup({ logged: false });
     await app.start();
     // the tagline is the two-part H1 (second part highlighted), the name sits above it
     expect($("h1")!.textContent).toBe("L’AI che sbaglia apposta. Tu la smascheri.");
     expect($("h1 .r")!.textContent).toBe("Tu la smascheri.");
     expect($(".l-name")!.textContent).toBe("Cogilla");
-    expect($$("button").map(b => b.textContent!.trim())).toEqual(["Continua con Google"]);
+    expect($$("button").map(b => b.textContent!.trim())).toEqual(["Continua con Google", "Continua con Google"]);
     expect($$("input")).toHaveLength(0);
     $("[data-act=google]")!.click();
     expect(auth.login).toHaveBeenCalled();
@@ -296,6 +296,47 @@ describe("creators in the footer", () => {
   });
 });
 
+describe("what Cogilla is", () => {
+  const body = () => $(".about")!.textContent!.replace(/\s+/g, " ").trim();
+  it("the landing and the page opened from the footer carry the same explanation", async () => {
+    await setup({ logged: false, max: 20 }).app.start();
+    const onLanding = body();
+    expect(onLanding).toContain("Hai 20 domande al giorno.");
+    expect($$(".about h3")).toHaveLength(3);
+    document.documentElement.scrollTop = 5000;
+    $(".foot [data-act=about]")!.click();
+    expect(document.documentElement.scrollTop).toBe(0);
+    expect($("h1")!.textContent).toBe("Cos’è Cogilla");
+    expect(location.hash).toBe("#cos-e-cogilla");
+    expect(body()).toBe(onLanding);
+    expect($$(".about h2")).toHaveLength(3);
+    expect($(".foot [aria-current=page]")!.textContent).toBe("Cos’è Cogilla");
+    $("[data-act=back]")!.click();
+    expect($(".hero")).not.toBeNull();
+    expect(location.hash).toBe("");
+  });
+  it("every trick has an example with its wrong part marked", async () => {
+    await setup({ logged: false }).app.start();
+    expect($$(".about-tricks dt").map(e => e.textContent)).toEqual(["inventato", "generalizzazione", "cifra", "causa", "fonte"].map(k => (it_ as Record<string, string>)["trick." + k]));
+    expect($$(".about-tricks mark")).toHaveLength(5);
+  });
+  it("its address opens it directly, signed out or signed in", async () => {
+    history.replaceState(null, "", "/#cos-e-cogilla");
+    await setup({ logged: false }).app.start();
+    expect($("h1")!.textContent).toBe("Cos’è Cogilla");
+    await setup().app.start();
+    expect($("h1")!.textContent).toBe("Cos’è Cogilla");
+    expect($("[data-act=google]")).toBeNull();
+  });
+  it("opened from the account menu during an answer, going back finds the answer, even through privacy", async () => {
+    await toAnswer();
+    $("[data-act=menu]")!.click(); $(".menu [data-act=about]")!.click();
+    expect($(".about")).not.toBeNull();
+    $(".about [data-act=privacy]")!.click(); $("[data-act=back]")!.click();
+    expect($$(".sentences .s-btn")).toHaveLength(SENTENCES.length);
+  });
+});
+
 describe("privacy and i18n", () => {
   it("privacy page names OpenRouter, fills {model} and {email}, and has #termini", async () => {
     const { app } = setup({ logged: false });
@@ -310,7 +351,7 @@ describe("privacy and i18n", () => {
     expect(text()).toContain("Sono solo numeri");
   });
   it("every catalogue key used by the screens exists in it.json", () => {
-    const src = ["app", "progress", "pagella"].map(f => readFileSync(join(process.cwd(), `src/${f}.ts`), "utf8")).join("\n");
+    const src = ["app", "about", "progress", "pagella"].map(f => readFileSync(join(process.cwd(), `src/${f}.ts`), "utf8")).join("\n");
     const keys = [...src.matchAll(/T\("([a-zA-Z.]+[a-zA-Z0-9])"/g)].map(m => m[1]!);
     const prefixes = [...src.matchAll(/T\("([a-z.]+\.)"\s*\+/g)].map(m => m[1]!);
     expect(keys.length).toBeGreaterThan(50);
@@ -518,8 +559,8 @@ describe("copy review 12/11/2026: singular keys, insist empty error, short no-ch
       "review.reasonOther": "Frase scelta bene, motivo sbagliato",
       "review.halfNote": "Frase scelta bene ma motivo sbagliato: vale mezzo."
     });
-    // 162 approved keys, plus the progress page, the pagella, the privacy notice, the helplines and the creators
-    expect(Object.keys(it_)).toHaveLength(241);
+    // 162 approved keys, plus the progress page, the pagella, the privacy notice, the helplines, the creators and the explanation
+    expect(Object.keys(it_)).toHaveLength(291);
   });
   it("header aria uses the singular at 1 domanda left and the plural otherwise", async () => {
     await setup({ left: 1 }).app.start();
@@ -615,7 +656,7 @@ describe("Cogilla visual identity", () => {
     const { app } = setup({ logged: false });
     await app.start();
     const btn = $("[data-act=google]")!;
-    expect(btn.className).toBe("btn btn-primary");
+    expect(btn.className).toBe("btn btn-accent");
     expect(btn.innerHTML).not.toMatch(/#4285F4|#EA4335/);
   });
   it("the landing example marks the wrong part of the sentence", async () => {

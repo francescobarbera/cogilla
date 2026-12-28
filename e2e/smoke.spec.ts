@@ -12,7 +12,13 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   await expect(page.locator(".l-name")).toHaveText("Cogilla");
   await expect(page.locator("input[type=password], input[type=email]")).toHaveCount(0);
   await shot(page, "landing");
-  await page.getByRole("button", { name: "Continua con Google" }).click();
+  // the explanation on the landing is also a page of its own, opened from the footer
+  await expect(page.getByRole("heading", { level: 2, name: "Cos’è Cogilla" })).toBeVisible();
+  await page.locator(".foot-links").getByRole("link", { name: "Cos’è Cogilla" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Cos’è Cogilla" })).toBeInViewport();
+  await shot(page, "about");
+  await page.getByRole("link", { name: "Indietro" }).click();
+  await page.getByRole("button", { name: "Continua con Google" }).first().click();
 
   // first sign-in: consent
   await expect(page.getByRole("heading", { name: "Un’ultima cosa" })).toBeVisible();
@@ -122,7 +128,7 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   await page.getByRole("button", { name: "Elimina account" }).click();
   await page.getByRole("button", { name: "Elimina per sempre" }).click();
   await expect(page.getByText("Account eliminato.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Continua con Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continua con Google" }).first()).toBeVisible();
 
   const state = await (await request.get("/__e2e/state")).json();
   expect(state.deletedUsers).toHaveLength(1);
@@ -147,7 +153,7 @@ test("API rejects requests without a valid JWT", async ({ request }) => {
 
 test("a valid JWT whose Cognito user has no Google identity gets 403 and an error, not a sign-in loop", async ({ page, request }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Continua con Google" }).click();
+  await page.getByRole("button", { name: "Continua con Google" }).first().click();
   await page.locator("#consent").check();
   await page.getByRole("button", { name: "Inizia" }).click();
   await expect(page.locator("#q")).toBeVisible();
@@ -166,7 +172,7 @@ test("a valid JWT whose Cognito user has no Google identity gets 403 and an erro
 
 test("logout returns to the logged-out landing", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Continua con Google" }).click();
+  await page.getByRole("button", { name: "Continua con Google" }).first().click();
   await page.locator("#consent").check();
   await page.getByRole("button", { name: "Inizia" }).click();
   await page.locator(".avatar").click();
@@ -178,7 +184,7 @@ test("progress: a won week unlocks the PNG, with no horizontal scroll", async ({
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(String(e)));
   await page.goto("/");
-  await page.getByRole("button", { name: "Continua con Google" }).click();
+  await page.getByRole("button", { name: "Continua con Google" }).first().click();
   await page.locator("#consent").check();
   await page.getByRole("button", { name: "Inizia" }).click();
   await expect(page.locator("#q")).toBeVisible();
