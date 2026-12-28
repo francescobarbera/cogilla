@@ -15,7 +15,7 @@ This repository starts from the approved product stories and design mock.
 
 The app is called **Cogilla**, after its mascot, a polka-dot donkey (`frontend/src/mascot.ts`). She is the logo and she answers: her expression follows the exercise (sure of herself, thinking, defending, conceding).
 
-The current look ("Verde acqua") lives in `frontend/src/styles.css`: one column, rounded colour blocks, pill buttons, Radio Canada Big and Source Code Pro (self-hosted, OFL). Colours have fixed roles: sea-glass green for what the user says, orange only for doubts and errors, teal for positive outcomes, night blue for text, buttons and Cogilla. Contrast ratios are noted at the top of the stylesheet.
+The current look ("Verde acqua") lives in `frontend/src/styles.css`: one column, rounded colour blocks, pill buttons, Radio Canada Big and Source Code Pro (self-hosted, OFL). Colours have fixed roles: sea-glass green for what the user says, orange for doubts and errors and for the sign-in button, teal for positive outcomes, night blue for text, buttons and Cogilla. Contrast ratios are noted at the top of the stylesheet.
 
 The app was first called "Deficienza Artificiale". That name is gone from everything a user sees. It is still in the repository name, the CDK stack id, the Amplify app name, the Secrets Manager secret names, and in two derivation strings in `backend/src/identity.ts` and `backend/src/token.ts`: these identify deployed resources and existing data, so changing them is a migration, not a rename.
 

@@ -1,3 +1,4 @@
+import { about, markWrong } from "./about.js";
 import type { Api, DefenceReply, Progress, Quota, Review, WeekSummary } from "./api.js";
 import { ApiError } from "./api.js";
 import type { Auth, Session } from "./auth.js";
@@ -22,7 +23,7 @@ const MAX_DOTS = 5;
 const HELPLINES = [["azzurro", "19696"], ["amico", "02 2327 2327"], ["emergency", "112"]] as const;
 const PH = [1, 2, 3, 4, 5].map(n => T("ask.placeholder." + n));
 
-type Screen = "landing" | "consent" | "news" | "ask" | "answer" | "review" | "progress" | "privacy" | "blocked";
+type Screen = "landing" | "consent" | "news" | "ask" | "answer" | "review" | "progress" | "privacy" | "about" | "blocked";
 type AskStatus = "idle" | "empty" | "loading" | "rephrase" | "refused" | "self_harm" | "error" | "none" | "limit";
 type MarkState = "draft" | "pending" | "defended" | "insisting" | "conceded" | "closed" | "gaveup";
 interface Round { user: string; ai: string; verdict: "concede" | "defend" }
@@ -59,6 +60,11 @@ export interface AppDeps {
 
 /** Set before an automatic sign-in redirect on 401; cleared once /me succeeds. */
 const REAUTH_KEY = "da.reauth";
+
+/** The address of the "Cos'è Cogilla" page. */
+const ABOUT_HASH = "cos-e-cogilla";
+/** Pages to read, reachable from anywhere: "Indietro" leaves them for the screen that was open before. */
+const isInfo = (s: Screen) => s === "privacy" || s === "about";
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]!.toUpperCase()).join("") || "?";
 
@@ -100,6 +106,7 @@ export function createApp(d: AppDeps) {
     ${S.menu ? `<nav class="menu" id="account-menu" aria-label="${esc(T("header.account", { name: S.user.givenName || S.user.name }))}">
       <div class="menu-who"><strong>${esc(S.user.name)}</strong><span>${esc(S.user.email)}</span></div>
       <button type="button" data-act="progress">${ic("chart")}${T("progress.title")}</button>
+      <a href="#cos-e-cogilla" data-act="about">${ic("info")}${T("about.title")}</a>
       <a href="#privacy" data-act="privacy">${ic("shield")}${T("menu.privacy")}</a>
       <button type="button" data-act="logout">${ic("logout")}${T("menu.logout")}</button>
       <button type="button" class="danger" data-act="ask-delete">${ic("trash")}${T("menu.delete")}</button>
@@ -120,16 +127,12 @@ export function createApp(d: AppDeps) {
     : `<span class="maker">${esc(name)}</span>`;
   const footer = () => `<footer class="foot">
     <p class="makers"><span>${T("footer.madeBy")}</span> ${creators.map(creator).join(` <span>${T("footer.and")}</span> `)}</p>
-    <nav class="foot-links" aria-label="${T("footer.links")}"><a href="#privacy" data-act="privacy">${T("footer.privacy")}</a><a href="#termini" data-act="privacy" data-anchor="termini">${T("footer.terms")}</a></nav>
+    <nav class="foot-links" aria-label="${T("footer.links")}"><a href="#cos-e-cogilla" data-act="about" ${S.screen === "about" ? 'aria-current="page"' : ""}>${T("about.title")}</a><a href="#privacy" data-act="privacy">${T("footer.privacy")}</a><a href="#termini" data-act="privacy" data-anchor="termini">${T("footer.terms")}</a></nav>
   </footer>`;
   const errorNotice = (prefix: "answer.error" | "review.error" | "progress.error" | "load.error", retryAct: string) => `<div class="notice notice--warn" role="alert">${ic("alert")}<div><strong>${T(prefix + ".title")}</strong><p>${T(prefix + ".body")}</p>
     <button class="btn btn-secondary btn-sm" type="button" data-act="${retryAct}">${ic("refresh")}${T(prefix + ".retry")}</button></div></div>`;
 
-  /** The landing example: the wrong part of the sentence is marked the way a doubt is marked in the app. */
-  const demoSentence = () => {
-    const sentence = T("landing.demo.sentence"), wrong = T("landing.demo.wrong");
-    return sentence.includes(wrong) ? sentence.replace(wrong, `<mark>${wrong}</mark>`) : sentence;
-  };
+  const googleButton = () => `<button class="btn btn-accent" type="button" data-act="google">${T("landing.google")}${ic("arrow")}</button>`;
 
   /* ---------- screens ---------- */
   const V: Record<Screen, () => string> = {
@@ -142,13 +145,18 @@ export function createApp(d: AppDeps) {
     ${cogilla("base", { cls: "cogilla--hero" })}
   </section>
   <figure class="demo" aria-hidden="true">
-    <p class="sentence">${demoSentence()}</p>
+    <p class="sentence">${markWrong(T("landing.demo.sentence"), T("landing.demo.wrong"))}</p>
     <p class="note"><span class="kick">${T("landing.demo.label")}</span><span>${T("landing.demo.objection")}</span></p>
   </figure>
   <div class="cta">
-    <button class="btn btn-primary" type="button" data-act="google">${T("landing.google")}${ic("arrow")}</button>
+    ${googleButton()}
     <p class="hint">${T("landing.footnote", { max: S.quota.max })}</p>
   </div>
+  <section class="about-home" aria-labelledby="about-h">
+    <h2 id="about-h" class="about-title">${T("about.title")}</h2>
+    ${about(3, S.quota.max, ic)}
+  </section>
+  <div class="cta">${googleButton()}</div>
   ${footer()}
 </main>`,
 
@@ -319,6 +327,15 @@ export function createApp(d: AppDeps) {
     : `<h1 class="progress-h">${T("progress.title")}</h1>${S.progressStatus === "error" ? errorNotice("progress.error", "progress") : `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("progress.loading")}</p></div>`}`}
 </main>${dialog()}`,
 
+    about: () => `${header()}
+<main id="main" class="wrap view" tabindex="-1">
+  <a href="#" class="back" data-act="back">${ic("back")}${T("privacy.back")}</a>
+  <section class="block block--sea about-hero"><h1>${T("about.title")}</h1>${cogilla("base", { cls: "cogilla--ask" })}</section>
+  ${about(2, S.quota.max, ic)}
+  ${!S.logged ? `<div class="cta">${googleButton()}</div>` : S.prev === "ask" ? `<div class="cta"><button class="btn btn-primary" type="button" data-act="back">${T("about.play")}${ic("arrow")}</button></div>` : ""}
+  ${footer()}
+</main>${dialog()}`,
+
     privacy: () => {
       const model = config.privacyModel || T("privacy.model"), email = config.contactEmail || T("privacy.contact.email");
       const emailHtml = config.contactEmail ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : esc(email);
@@ -379,9 +396,12 @@ export function createApp(d: AppDeps) {
 
   /* ---------- render ---------- */
   let phTimer: ReturnType<typeof setInterval> | undefined;
+  /** The screen on show: a different one starts from the top, not from where the last one was scrolled to. */
+  let shown: Screen | null = null;
   function render() {
     app.innerHTML = V[S.screen]() + (S.toast ? `<div class="toast" role="status">${ic("check")}${esc(S.toast)}</div>` : "");
     document.title = T("app.name");
+    if (shown !== S.screen) { shown = S.screen; document.documentElement.scrollTop = 0; }
     const dlg = document.getElementById("del") as HTMLDialogElement | null;
     if (S.dialog === "delete" && dlg && !dlg.open) {
       if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
@@ -460,10 +480,11 @@ export function createApp(d: AppDeps) {
       S = fresh();
       if (flash) S.toast = T(flash === "deleted" ? "landing.deleted" : "landing.loggedOut");
       if (hash === "privacy" || hash === "termini") return go({ screen: "privacy", prev: "landing", focus: "#" + hash });
+      if (hash === ABOUT_HASH) return go({ screen: "about", prev: "landing", focus: "#main" });
       return go({ focus: flash ? "#main" : null });
     }
     signedIn(s);
-    return loadMe(hash === "privacy" || hash === "termini" ? hash : null);
+    return loadMe(hash === "privacy" || hash === "termini" || hash === ABOUT_HASH ? hash : null);
   }
 
   async function loadMe(anchor: string | null = null, consentJustSaved = false) {
@@ -474,6 +495,7 @@ export function createApp(d: AppDeps) {
       S.weekly = me.week ?? null;
       S.loadError = false;
       S.prev = consentJustSaved ? "ask" : !me.consented ? "consent" : me.privacyUpdated ? "news" : "ask";
+      if (anchor === ABOUT_HASH) return go({ screen: "about", focus: "#main" });
       if (anchor) return go({ screen: "privacy", focus: "#" + anchor });
       return go({ screen: S.prev, askStatus: "idle", focus: S.prev === "ask" ? "#q" : "#main" });
     } catch (e) {
@@ -593,7 +615,7 @@ export function createApp(d: AppDeps) {
 
   async function openProgress() {
     if (S.screen !== "progress") {
-      const from = S.screen === "privacy" ? S.prev : S.screen;
+      const from = isInfo(S.screen) ? S.prev : S.screen;
       if (from !== "progress") S.progressPrev = from;
     }
     if (location.hash) history.replaceState(null, "", location.pathname);
@@ -622,7 +644,10 @@ export function createApp(d: AppDeps) {
   }
 
   function openPrivacy(anchor?: string) {
-    go({ prev: S.screen === "privacy" ? S.prev : S.screen, screen: "privacy", menu: false, focus: anchor ? "#" + anchor : "#main" });
+    go({ prev: isInfo(S.screen) ? S.prev : S.screen, screen: "privacy", menu: false, focus: anchor ? "#" + anchor : "#main" });
+  }
+  function openAbout() {
+    go({ prev: isInfo(S.screen) ? S.prev : S.screen, screen: "about", menu: false, focus: "#main" });
   }
 
   /* ---------- events ---------- */
@@ -644,6 +669,7 @@ export function createApp(d: AppDeps) {
       case "google": storage.removeItem(REAUTH_KEY); void auth.login(); return;
       case "menu": S.menu = !S.menu; S.focus = S.menu ? "#account-menu a" : ".avatar"; return render();
       case "privacy": history.replaceState(null, "", el.dataset.anchor ? "#termini" : "#privacy"); return openPrivacy(el.dataset.anchor);
+      case "about": history.replaceState(null, "", "#" + ABOUT_HASH); return openAbout();
       case "back": history.replaceState(null, "", location.pathname); return go({ screen: S.prev, focus: "#main" });
       case "logout": storage.removeItem(REAUTH_KEY); return auth.logout("loggedOut");
       case "ask-delete": return go({ menu: false, dialog: "delete", deleteErr: false });
@@ -693,6 +719,7 @@ export function createApp(d: AppDeps) {
   addEventListener("hashchange", () => {
     const h = location.hash.slice(1);
     if (h === "privacy" || h === "termini") openPrivacy(h === "termini" ? "termini" : undefined);
+    if (h === ABOUT_HASH) openAbout();
   });
 
   return { start, state: () => S, render };
