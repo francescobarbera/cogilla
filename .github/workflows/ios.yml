@@ -1,0 +1,60 @@
+name: iOS
+# Builds the iPhone app and plays one round in the simulator, against the local server used by the site's own e2e tests.
+on:
+  pull_request:
+    paths: ["ios/**", "design/i18n/**", "backend/**", "e2e/server.ts", ".github/workflows/ios.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    # Apple silicon: on GitHub's Intel machines the simulator is so slow that the taps and searches of the UI test time out.
+    # If the job never starts, GitHub has no free machine: run it again later.
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start the local server
+        run: |
+          (cd e2e && nohup npx tsx server.ts > "$RUNNER_TEMP/server.log" 2>&1 &)
+          for _ in $(seq 60); do curl -fs http://localhost:4173/__e2e/state > /dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.log"; exit 1
+      # Build first: a simulator that starts for the first time next to the compiler is too slow to answer the tests.
+      - name: Build
+        working-directory: ios
+        run: |
+          xcodebuild build-for-testing -project Cogilla.xcodeproj -scheme Cogilla -destination 'generic/platform=iOS Simulator' \
+            ONLY_ACTIVE_ARCH=NO ARCHS="$(uname -m)" -derivedDataPath build > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E "error:|failed" "$RUNNER_TEMP/build.log"; tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+      # The list of simulators can be empty for a while on a machine that has just started.
+      - name: Start the simulator
+        run: |
+          for _ in $(seq 30); do
+            id=$(xcrun simctl list devices available | grep -m1 "iPhone 17 (" | grep -oE "[0-9A-F-]{36}") && break; sleep 5
+          done
+          echo "SIMULATOR=${id:?no iPhone 17 simulator}" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$id" -b
+      - name: Test
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project Cogilla.xcodeproj -scheme Cogilla -destination "platform=iOS Simulator,id=$SIMULATOR" \
+            -derivedDataPath build -resultBundlePath build/result.xcresult -parallel-testing-enabled NO 2>&1 \
+            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|Test Case|TEST|failed|SCREEN|Restarting|Fatal|Executed"
+      - name: Collect the pictures
+        if: always()
+        run: xcrun xcresulttool export attachments --path ios/build/result.xcresult --output-path pictures || true; mkdir -p pictures; cp "$RUNNER_TEMP/xcodebuild.log" pictures/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: ignore
+          retention-days: 7

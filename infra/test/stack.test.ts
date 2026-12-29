@@ -37,6 +37,17 @@ describe("DaStack", () => {
     t.hasResourceProperties("AWS::Cognito::UserPool", { AdminCreateUserConfig: { AllowAdminCreateUserOnly: true } });
   });
 
+  it("gives the iPhone app its own client, without a secret, that comes back only to the app", () => {
+    const clients = t.findResources("AWS::Cognito::UserPoolClient");
+    const [iosId, ios] = Object.entries(clients).find(([, r]) => (r.Properties.CallbackURLs as unknown[]).includes("cogilla://signin"))!;
+    expect(Object.keys(clients)).toHaveLength(2);
+    expect(ios.Properties).toMatchObject({ CallbackURLs: ["cogilla://signin"], GenerateSecret: false, AllowedOAuthFlows: ["code"], SupportedIdentityProviders: ["Google"] });
+    const authorizer = Object.values(t.findResources("AWS::ApiGatewayV2::Authorizer"))[0]!.Properties;
+    expect(authorizer.JwtConfiguration.Audience).toContainEqual({ Ref: iosId });
+    const fn = Object.values(t.findResources("AWS::Lambda::Function")).find(r => r.Properties.Environment?.Variables?.USER_POOL_CLIENT_IDS)!;
+    expect(JSON.stringify(fn.Properties.Environment.Variables.USER_POOL_CLIENT_IDS)).toContain(iosId);
+  });
+
   it("protects every API route with the Cognito JWT authorizer", () => {
     const routes = t.findResources("AWS::ApiGatewayV2::Route");
     const keys = Object.values(routes).map(r => r.Properties.RouteKey).sort();
@@ -91,7 +102,7 @@ describe("DaStack", () => {
 
   it("adds the custom domain to sign-in, sign-out and CORS, keeps the Amplify address and redirects www", () => {
     const { t: t2 } = synth({ customDomain: "example.com" });
-    const client = Object.values(t2.findResources("AWS::Cognito::UserPoolClient"))[0]!.Properties;
+    const client = Object.values(t2.findResources("AWS::Cognito::UserPoolClient")).map(r => r.Properties).find(p => p.LogoutURLs)!;
     const api = Object.values(t2.findResources("AWS::ApiGatewayV2::Api"))[0]!.Properties;
     expect(client.CallbackURLs).toHaveLength(2);
     expect(client.CallbackURLs).toContain("https://example.com/");

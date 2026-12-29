@@ -33,7 +33,7 @@ const call = async (e: APIGatewayProxyEventV2WithJWTAuthorizer) => {
 beforeAll(async () => {
   Object.assign(process.env, {
     TABLE_NAME: "t", DAILY_LIMIT: "5", OPENROUTER_MODEL: "m", OPENROUTER_SECRET_ARN: "arn:openrouter",
-    TOKEN_SECRET_ARN: "arn:token", USER_POOL_ID: "pool", USER_POOL_CLIENT_ID: "client-1"
+    TOKEN_SECRET_ARN: "arn:token", USER_POOL_ID: "pool", USER_POOL_CLIENT_IDS: "client-1,client-ios"
   });
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ...GALILEO, verdict: "ok" }) } }] }), { status: 200 })));
   handler = (await import("../src/handler.js")).handler as typeof handler;
