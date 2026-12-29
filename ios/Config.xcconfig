@@ -3,8 +3,7 @@
 // They come from the outputs of the Cogilla stack: ApiUrl, CognitoDomain, IosClientId.
 COGILLA_API_HOST = 287wo11wh5.execute-api.eu-west-1.amazonaws.com
 COGILLA_COGNITO_HOST = cogilla.auth.eu-west-1.amazoncognito.com
-// Empty until the first deploy of the server part creates it.
-COGILLA_CLIENT_ID =
+COGILLA_CLIENT_ID = dbc71hhtbis57hleqglokkefo
 COGILLA_SITE_HOST = cogilla.fun
 
 PRODUCT_BUNDLE_IDENTIFIER_BASE = fun.cogilla.app
