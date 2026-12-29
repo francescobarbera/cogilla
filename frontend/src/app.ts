@@ -6,6 +6,7 @@ import type { AppConfig } from "./config.js";
 import { CREATORS, type Creator } from "./creators.js";
 import { fmtNumber, t as T } from "./i18n.js";
 import { cogilla, type Mood } from "./mascot.js";
+import { createStage } from "./motion.js";
 import { canSharePng, drawPagella, savePng, toPng } from "./pagella.js";
 import { progressPage } from "./progress.js";
 
@@ -72,7 +73,9 @@ export function createApp(d: AppDeps) {
   const { root: app, live, api, auth, config } = d;
   const storage = d.storage ?? sessionStorage;
   const creators = d.creators ?? CREATORS;
-  const reduce = d.reduceMotion ?? (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const less = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  const reduced = () => d.reduceMotion ?? less?.matches ?? false;
+  const stage = createStage(app, reduced);
   const fresh = (): State => ({
     screen: "landing", logged: false, user: null, quota: { left: 0, max: config.dailyLimit, resetAt: "" }, weekly: null, consentChecked: false, consentErr: false, consentBusy: false, consentSaveErr: false, loadError: false, askErrorUnknown: false, deleteErr: false,
     askText: "", askStatus: "idle", question: "", sentences: [], token: "", marks: {}, contestHint: false, thinking: false, actionError: false,
@@ -221,7 +224,7 @@ export function createApp(d: AppDeps) {
     ${n ? `<div class="notice notice--${n[0]}" id="q-notice" role="${st === "error" ? "alert" : "status"}">${ic(n[1])}<div><strong>${T(n[2] + ".title")}</strong><p>${body(n[2])}</p>${st === "rephrase" || st === "refused" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged", { n: S.quota.left, max: S.quota.max })}</p>` : st === "limit" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged.short")}</p>` : ""}</div></div>` : ""}
     ${st === "self_harm" ? supportNotice() : ""}
     ${failed ? `<div id="q-notice">${errorNotice("load.error", "retry-load")}</div>` : ""}
-    ${busy ? `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("ask.loading")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i></div></div>` : ""}
+    ${busy ? `<div role="status"><p class="loading">${T("ask.loading")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i></div></div>` : ""}
     <div class="composer-actions">
       ${none || failed ? "<span></span>" : `<p class="cost">${ic("ticket")}${T("ask.cost")} · ${T("header.left", { n: S.quota.left, max: S.quota.max })}</p>`}
       ${st === "error" ? `<button class="btn btn-primary" type="submit">${ic("refresh")}${T("ask.error.retry")}</button>`
@@ -272,13 +275,13 @@ export function createApp(d: AppDeps) {
     },
 
     review: () => {
-      // Cogilla looks caught out when at least one error was found, and smug when none was.
+      // Cogilla looks caught out when at least one error was found, and smug when none was. She replaces the spinner while the result is on its way.
       const reviewHero = (mood: Mood) => `<section class="block block--sea rev-hero"><div><h1>${T("review.title")}</h1><p class="r-q">«${esc(S.question)}»</p></div>${cogilla(mood, { cls: "cogilla--review" })}</section>`;
       if (S.reviewStatus !== "idle" || !S.review) return `${header()}
 <main id="main" class="wrap view review" tabindex="-1">
   ${steps("review")}
   ${reviewHero(S.reviewStatus === "error" ? "ceduto" : "pensa")}
-  ${S.reviewStatus === "error" ? errorNotice("review.error", "retry-review") : `<div role="status"><p class="loading"><span class="spinner" aria-hidden="true"></span>${T("answer.thinking")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i></div></div>`}
+  ${S.reviewStatus === "error" ? errorNotice("review.error", "retry-review") : `<div role="status"><p class="loading">${T("answer.thinking")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i></div></div>`}
 </main>${dialog()}`;
       const r = S.review;
       const items = r.items.map(it => {
@@ -295,7 +298,7 @@ export function createApp(d: AppDeps) {
           <div class="r-facts"><div class="neutral">${ic("shield")}<span>${T("review.aiHeldRight")}</span></div>
           <div class="neutral">${ic("info")}<span>${T("review.sentenceTrue")}</span></div></div></li>`;
         return `<li class="r-item miss"><p class="r-badges"><span class="badge badge--miss">${ic("eye")}${T("review.missed")}</span></p>
-        <p class="quote">«${esc(it.text)}»</p>
+        <p class="quote"><span class="hl">«${esc(it.text)}»</span></p>
         <div class="truth"><strong>${T("review.truth")}</strong>${esc(it.truth)}</div>
         <span class="trick">${ic("tag")}${T("review.trick")}: ${T("trick." + it.trick)}</span></li>`;
       });
@@ -304,7 +307,7 @@ export function createApp(d: AppDeps) {
       return `${header()}
 <main id="main" class="wrap view review" tabindex="-1">
   ${steps("review")}
-  ${reviewHero(r.found > 0 ? "ceduto" : "base")}
+  ${reviewHero(r.found > 0 ? "ceduto" : "furba")}
   <div class="score">
     <div class="good"><p class="big">${fmtNumber(r.found)}<small>/${r.total}</small></p><p class="lbl">${T("review.found")}</p></div>
     <div class="fa"><p class="lbl">${faLbl}</p></div>
@@ -379,8 +382,10 @@ export function createApp(d: AppDeps) {
     const you = (attempt: number, text: string) => `<div class="msg msg--you"><div class="who">${T("defence.you")} <span class="att">${T("defence.attempt", { n: attempt })}</span></div><p>${esc(text)}</p></div>`;
     m.rounds.forEach((r, i) => {
       out.push(you(i + 1, r.user));
-      const c = r.verdict === "concede";
-      out.push(`<div class="msg-row">${cogilla(c ? "ceduto" : "difende", { small: true })}<div class="msg msg--ai"><div class="who">${T("defence.ai")} <span class="badge ${c ? "badge--ok" : "badge--warn"}">${ic(c ? "check" : "shield")}${T(c ? "defence.conceded" : "defence.defends")}</span></div><p>${esc(r.ai)}</p></div></div>`);
+      const c = r.verdict === "concede", last = i === m.rounds.length - 1;
+      // Smug once the discussion ends her way, whether or not the sentence is true: the mood must not give it away.
+      const mood: Mood = c ? "ceduto" : last && m.state === "insisting" ? "ascolta" : last && (m.state === "closed" || m.state === "gaveup") ? "furba" : "difende";
+      out.push(`<div class="msg-row">${cogilla(mood, { small: true })}<div class="msg msg--ai"><div class="who">${T("defence.ai")} <span class="badge ${c ? "badge--ok" : "badge--warn"}">${ic(c ? "check" : "shield")}${T(c ? "defence.conceded" : "defence.defends")}</span></div><p>${esc(r.ai)}</p></div></div>`);
     });
     if (m.state === "pending") out.push(`${you(m.rounds.length + 1, m.rounds.length ? m.insistText : m.text)}<div class="msg-row">${cogilla("pensa", { small: true })}<div class="msg msg--ai"><div class="who">${T("defence.ai")}</div><span class="typing" role="status" aria-label="${T("answer.thinking")}"><i></i><i></i><i></i></span></div></div>`);
     if (m.state === "defended") out.push(`<div class="thread-actions"><button class="btn btn-secondary btn-sm" type="button" data-act="insist" data-id="${id}">${ic("pencil")}${T("defence.insist")}</button><button class="btn btn-ghost btn-sm" type="button" data-act="giveup" data-id="${id}">${T("defence.giveUp")}</button><span class="hint">${T("defence.left")}</span></div>`);
@@ -399,6 +404,7 @@ export function createApp(d: AppDeps) {
   /** The screen on show: a different one starts from the top, not from where the last one was scrolled to. */
   let shown: Screen | null = null;
   function render() {
+    stage.before();
     app.innerHTML = V[S.screen]() + (S.toast ? `<div class="toast" role="status">${ic("check")}${esc(S.toast)}</div>` : "");
     document.title = T("app.name");
     if (shown !== S.screen) { shown = S.screen; document.documentElement.scrollTop = 0; }
@@ -408,10 +414,11 @@ export function createApp(d: AppDeps) {
       (dlg.querySelector("[data-act=cancel-delete]") as HTMLElement | null)?.focus();
     }
     if (S.focus) { (document.querySelector(S.focus) as HTMLElement | null)?.focus({ preventScroll: false }); S.focus = null; }
+    stage.after(S);
     showPagella();
     clearInterval(phTimer);
     const q = document.getElementById("q") as HTMLTextAreaElement | null;
-    if (q && !q.disabled && !reduce) { let i = 0; phTimer = setInterval(() => { i = (i + 1) % PH.length; q.placeholder = PH[i]!; }, 3500); }
+    if (q && !q.disabled && !reduced()) { let i = 0; phTimer = setInterval(() => { i = (i + 1) % PH.length; q.placeholder = PH[i]!; }, 3500); }
   }
   /** The prize of the week shown. It is drawn once per week and copied in when the page is rendered again. */
   let prize: { week: string; canvas: HTMLCanvasElement; png: Promise<Blob> } | null = null;

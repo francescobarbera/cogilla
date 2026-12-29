@@ -206,3 +206,29 @@ test("progress: a won week unlocks the PNG, with no horizontal scroll", async ({
   expect((await download).suggestedFilename()).toMatch(/^cogilla-\d{4}-\d{2}-\d{2}\.png$/);
   expect(errors).toEqual([]);
 });
+
+test("with motion on, the page does not fade in again at each tap and nothing blocks the round", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(String(e)));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continua con Google" }).first().click();
+  await page.locator("#consent").check();
+  await page.getByRole("button", { name: "Inizia" }).click();
+  await page.locator("#q").fill("Come ha fatto Galileo a scoprire le lune di Giove?");
+  await expect(page.locator(".cogilla--ask")).toHaveAttribute("data-mood", "ascolta");
+  await page.getByRole("button", { name: "Chiedi" }).click();
+  await page.locator("[data-s='2']").click();
+  const moving = await page.evaluate(() => document.getAnimations().map(a => (a.effect as KeyframeEffect).target).filter(el => el?.matches("#main, .q, .sentences > li")).length);
+  expect(moving).toBe(0);
+  await page.locator("#t-2").fill("È in latino.");
+  await page.getByRole("button", { name: "Contesta (1)" }).click();
+  await expect(page.locator("#th-2 .cogilla")).toHaveAttribute("data-mood", "ceduto");
+  await page.getByRole("button", { name: "Scopri com’è andata" }).click();
+  await page.locator(".r-item").last().scrollIntoViewIfNeeded();
+  // every movement ends, and leaves the badges in place
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter(a => a.playState === "running").length)).toBe(0);
+  await expect(page.locator(".catch .badge").first()).toHaveCSS("opacity", "1");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  expect(errors).toEqual([]);
+});
