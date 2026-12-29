@@ -46,6 +46,8 @@ struct Page<Content: View>: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color.sand)
+        // Keeps the text that scrolls away from showing behind the clock.
+        .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Color.sand, ignoresSafeAreaEdges: .top) }
     }
 }
 
