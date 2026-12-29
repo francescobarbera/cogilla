@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CogillaAPIHost</key><string>$(COGILLA_API_HOST)</string>
+	<key>CogillaCognitoHost</key><string>$(COGILLA_COGNITO_HOST)</string>
+	<key>CogillaClientID</key><string>$(COGILLA_CLIENT_ID)</string>
+	<key>CogillaSiteHost</key><string>$(COGILLA_SITE_HOST)</string>
+	<key>CFBundleLocalizations</key><array><string>it</string></array>
+	<key>UIUserInterfaceStyle</key><string>Light</string>
+	<key>UILaunchScreen</key><dict><key>UIColorName</key><string>Sand</string></dict>
+	<key>ITSAppUsesNonExemptEncryption</key><false/>
+	<key>NSPhotoLibraryAddUsageDescription</key><string>Serve solo a salvare la tua pagella tra le foto, quando lo chiedi tu.</string>
+	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>RadioCanadaBig-Regular.ttf</string>
+		<string>RadioCanadaBig-Medium.ttf</string>
+		<string>RadioCanadaBig-SemiBold.ttf</string>
+		<string>RadioCanadaBig-Bold.ttf</string>
+		<string>SourceCodeProExtraLight-Regular.ttf</string>
+		<string>SourceCodeProExtraLight-SemiBold.ttf</string>
+	</array>
+</dict>
+</plist>

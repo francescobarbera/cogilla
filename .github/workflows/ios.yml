@@ -1,0 +1,43 @@
+name: iOS
+# Builds the iPhone app and plays one round in the simulator, against the local server used by the site's own e2e tests.
+on:
+  pull_request:
+    paths: ["ios/**", "design/i18n/**", "backend/**", "e2e/server.ts", ".github/workflows/ios.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start the local server
+        run: |
+          (cd e2e && nohup npx tsx server.ts > "$RUNNER_TEMP/server.log" 2>&1 &)
+          for _ in $(seq 60); do curl -fs http://localhost:4173/__e2e/state > /dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.log"; exit 1
+      - name: Build and test
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild test -project Cogilla.xcodeproj -scheme Cogilla -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -derivedDataPath build -resultBundlePath build/result.xcresult -parallel-testing-enabled NO 2>&1 \
+            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*swift|Test Case|TEST|BUILD|failed" || { tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+      - name: Collect the pictures
+        if: always()
+        run: xcrun xcresulttool export attachments --path ios/build/result.xcresult --output-path pictures || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: ignore
+          retention-days: 7

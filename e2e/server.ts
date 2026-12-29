@@ -1,6 +1,6 @@
 /**
- * Local E2E server (test only, never deployed). It serves the built frontend and stands in for
- * Cognito (Hosted UI + token endpoint, PKCE checked) and API Gateway's JWT authorizer.
+ * Local E2E server (test only, never deployed). It serves the built frontend, answers the iPhone app's UI tests,
+ * and stands in for Cognito (Hosted UI + token endpoint, PKCE checked) and API Gateway's JWT authorizer.
  * The API routes run the real Lambda handler with an in-memory store and the real OpenRouter
  * client pointed at a scripted fetch: no network, no AWS, no real model.
  */
@@ -72,6 +72,8 @@ const scriptedFetch = (async (_url: string, init: RequestInit) => {
 /* ---------- fake Cognito ---------- */
 const codes = new Map<string, { challenge: string; redirect: string; sub: string }>();
 const issued = new Map<string, Record<string, unknown>>();
+/** Refresh token -> sub. Only the iPhone app keeps and uses them. */
+const refreshTokens = new Map<string, string>();
 const deletedUsers: string[] = [];
 let authorizeCalls = 0;
 /** Fake Cognito directory (username -> user); the Google subject stands in for identities[].userId. */
@@ -95,7 +97,7 @@ const handler = createHandler(() => ({
     signOut: async () => {},
     remove: async u => { deletedUsers.push(u); users.delete(u); }
   }
-}), CLIENT_ID);
+}), [CLIENT_ID]);
 const tokenKey = randomBytes(32);
 
 const body = (req: IncomingMessage) => new Promise<string>(r => { let b = ""; req.on("data", c => (b += c)); req.on("end", () => r(b)); });
@@ -116,10 +118,19 @@ createServer(async (req, res) => {
   }
   if (url.pathname === "/cognito/oauth2/token" && req.method === "POST") {
     const p = new URLSearchParams(await body(req));
+    if (p.get("grant_type") === "refresh_token") {
+      const sub = refreshTokens.get(p.get("refresh_token") ?? "");
+      return sub && p.get("client_id") === CLIENT_ID ? send(200, { id_token: idToken(sub), token_type: "Bearer", expires_in: 3600 }) : send(400, { error: "invalid_grant" });
+    }
     const c = codes.get(p.get("code") ?? "");
     codes.delete(p.get("code") ?? "");
     const ok = c && c.redirect === p.get("redirect_uri") && createHash("sha256").update(p.get("code_verifier") ?? "").digest("base64url") === c.challenge;
-    return ok ? send(200, { id_token: idToken(c.sub), token_type: "Bearer", expires_in: 3600 }, { "access-control-allow-origin": ORIGIN }) : send(400, { error: "invalid_grant" });
+    const refresh = randomUUID();
+    if (ok) refreshTokens.set(refresh, c.sub);
+    return ok ? send(200, { id_token: idToken(c.sub), refresh_token: refresh, token_type: "Bearer", expires_in: 3600 }, { "access-control-allow-origin": ORIGIN }) : send(400, { error: "invalid_grant" });
+  }
+  if (url.pathname === "/cognito/oauth2/revoke" && req.method === "POST") {
+    refreshTokens.delete(new URLSearchParams(await body(req)).get("token") ?? ""); return send(200, {});
   }
   if (url.pathname === "/cognito/logout") {
     res.writeHead(302, { location: url.searchParams.get("logout_uri") ?? "/" }); return res.end();

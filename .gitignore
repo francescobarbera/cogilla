@@ -11,3 +11,6 @@ playwright-report/
 *.local
 .DS_Store
 design/screenshots/
+ios/build/
+xcuserdata/
+*.xcresult

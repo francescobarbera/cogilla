@@ -16,14 +16,16 @@ describe("auth claims", () => {
     expect(userFromEvent(ev("GET /me"))).toBeNull();
     expect(userFromEvent(ev("GET /me", undefined, { sub: "x" }))).toBeNull();
     expect(userFromEvent(ev("GET /me", undefined, { ...CLAIMS, token_use: "access" }))).toBeNull();
-    expect(userFromEvent(ev("GET /me", undefined, CLAIMS), "other-client")).toBeNull();
-    expect(userFromEvent(ev("GET /me", undefined, CLAIMS), "client-1")).toEqual({ sub: "sub-123", username: "Google_123" });
+    expect(userFromEvent(ev("GET /me", undefined, CLAIMS), ["other-client"])).toBeNull();
+    expect(userFromEvent(ev("GET /me", undefined, CLAIMS), ["client-1"])).toEqual({ sub: "sub-123", username: "Google_123" });
+    // the site and the iPhone app have different app clients
+    expect(userFromEvent(ev("GET /me", undefined, { ...CLAIMS, aud: "client-ios" }), ["client-1", "client-ios"])).toEqual({ sub: "sub-123", username: "Google_123" });
   });
 });
 
 describe("handler", () => {
   const { deps } = makeService();
-  const h = createHandler(() => deps, "client-1");
+  const h = createHandler(() => deps, ["client-1"]);
   const call = async (e: APIGatewayProxyEventV2WithJWTAuthorizer) => {
     const r = (await h(e)) as APIGatewayProxyStructuredResultV2;
     return { status: r.statusCode, body: JSON.parse(r.body as string) };
@@ -46,7 +48,7 @@ describe("handler", () => {
 describe("H2: deleted users and re-sign-up", () => {
   const setup = () => {
     const ctx = makeService();
-    const h = createHandler(() => ctx.deps, "client-1");
+    const h = createHandler(() => ctx.deps, ["client-1"]);
     const call = async (e: APIGatewayProxyEventV2WithJWTAuthorizer) => {
       const r = (await h(e)) as APIGatewayProxyStructuredResultV2;
       return { status: r.statusCode, body: JSON.parse(r.body as string) };
@@ -112,7 +114,7 @@ describe("R1: 401 only for a missing/invalid token, 403 identity_unavailable for
   const run = async (lookup: () => Promise<unknown>, claims: Record<string, unknown> | null = CLAIMS) => {
     const ctx = makeService();
     ctx.identity.lookup = lookup as typeof ctx.identity.lookup;
-    const r = (await createHandler(() => ctx.deps, "client-1")(ev("GET /me", undefined, claims ?? undefined))) as APIGatewayProxyStructuredResultV2;
+    const r = (await createHandler(() => ctx.deps, ["client-1"])(ev("GET /me", undefined, claims ?? undefined))) as APIGatewayProxyStructuredResultV2;
     return { status: r.statusCode, body: JSON.parse(r.body as string) };
   };
   const ok = async () => ({ sub: "sub-123", googleId: GOOGLE_ID });

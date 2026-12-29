@@ -17,6 +17,9 @@ import type { Construct } from "constructs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(here, "..", "..");
 
+/** Where Cognito sends the iPhone app back after sign-in. Same value in ios/Cogilla/Auth.swift. */
+export const IOS_CALLBACK_URL = "cogilla://signin";
+
 export interface DaConfig {
   /** Google OAuth client id (public). Its secret lives in Secrets Manager under googleOAuthSecretName, field "clientSecret". */
   googleClientId: string;
@@ -112,6 +115,23 @@ export class DaStack extends Stack {
       enableTokenRevocation: true
     });
     client.node.addDependency(google);
+    // The iPhone app: a public client like the site's, but it keeps its refresh token in the Keychain, so it stays signed in.
+    const iosClient = pool.addClient("Ios", {
+      generateSecret: false,
+      supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.GOOGLE],
+      authFlows: {},
+      oAuth: {
+        flows: { authorizationCodeGrant: true },
+        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
+        callbackUrls: [IOS_CALLBACK_URL]
+      },
+      preventUserExistenceErrors: true,
+      idTokenValidity: Duration.hours(1),
+      accessTokenValidity: Duration.hours(1),
+      refreshTokenValidity: Duration.days(90),
+      enableTokenRevocation: true
+    });
+    iosClient.node.addDependency(google);
 
     /* ---------- data: one table: consent profile, per-Google-identity day counters (domande, model calls), used token ids; TTL expires counters and token ids ---------- */
     const table = new Table(this, "UserData", {
@@ -151,7 +171,7 @@ export class DaStack extends Stack {
         OPENROUTER_SECRET_ARN: openrouterSecret.secretArn,
         TOKEN_SECRET_ARN: tokenSecret.secretArn,
         USER_POOL_ID: pool.userPoolId,
-        USER_POOL_CLIENT_ID: client.userPoolClientId,
+        USER_POOL_CLIENT_IDS: `${client.userPoolClientId},${iosClient.userPoolClientId}`,
         NODE_OPTIONS: "--enable-source-maps"
       },
       bundling: { format: OutputFormat.ESM, minify: true, sourceMap: true, target: "node22", externalModules: ["@aws-sdk/*"],
@@ -176,7 +196,7 @@ export class DaStack extends Stack {
       },
       createDefaultStage: true
     });
-    const authorizer = new HttpUserPoolAuthorizer("Cognito", pool, { userPoolClients: [client] });
+    const authorizer = new HttpUserPoolAuthorizer("Cognito", pool, { userPoolClients: [client, iosClient] });
     const integration = new HttpLambdaIntegration("ApiIntegration", fn);
     const routes: [HttpMethod, string][] = [
       [HttpMethod.GET, "/me"], [HttpMethod.POST, "/consent"], [HttpMethod.POST, "/exercise"], [HttpMethod.POST, "/contest"],
@@ -207,6 +227,7 @@ export class DaStack extends Stack {
     new CfnOutput(this, "ApiUrl", { value: api.apiEndpoint });
     new CfnOutput(this, "CognitoDomain", { value: domain.baseUrl() });
     new CfnOutput(this, "UserPoolClientId", { value: client.userPoolClientId });
+    new CfnOutput(this, "IosClientId", { value: iosClient.userPoolClientId });
     new CfnOutput(this, "AmplifyAppId", { value: amplifyApp.attrAppId });
   }
 }

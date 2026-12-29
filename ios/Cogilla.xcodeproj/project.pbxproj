@@ -1,0 +1,427 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		CBB95A0FF764BE2DCF5CF19F /* it.json in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 0D149B90E7394297301C9019 /* it.json */;
+		};
+		0D149B90E7394297301C9019 /* it.json */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = it.json;
+			path = ../design/i18n/it.json;
+			sourceTree = SOURCE_ROOT;
+		};
+		0417C940B9B4F30AAE3D4D70 /* Config.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Config.xcconfig;
+			sourceTree = "<group>";
+		};
+		707A1B8AA6F495C9BF6658C2 /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		46F1FA52004402C9698B2915 /* Cogilla.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Cogilla.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		5AB037D44B7F34530807E0F8 /* Cogilla */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Cogilla;
+			sourceTree = "<group>";
+		};
+		D4A7834EB6A54461D00BD15B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		43668EC1E9BBB81831E0ED49 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E2C7CAC697028E1CC39FDC25 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CBB95A0FF764BE2DCF5CF19F /* it.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		74DA369F67B9D6066F17B456 /* Cogilla */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2D5A9393D4D69C20F8743D27;
+			buildPhases = (
+				D4A7834EB6A54461D00BD15B /* Sources */,
+				43668EC1E9BBB81831E0ED49 /* Frameworks */,
+				E2C7CAC697028E1CC39FDC25 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5AB037D44B7F34530807E0F8 /* Cogilla */,
+			);
+			name = Cogilla;
+			packageProductDependencies = (
+			);
+			productName = Cogilla;
+			productReference = 46F1FA52004402C9698B2915 /* Cogilla.app */;
+			productType = "com.apple.product-type.application";
+		};
+		79869405E6E4F5BA9B4317D3 /* CogillaTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = CogillaTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		EB5C704A07C2DD94BDC97848 /* CogillaTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CogillaTests;
+			sourceTree = "<group>";
+		};
+		E081EE364AC2627AD02BBAA9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3F0985E8FBE22147FE9C473A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BB427FB9342F686F31E8156E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FC270850FF87A114F0C63C94 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 74DA369F67B9D6066F17B456;
+			remoteInfo = Cogilla;
+		};
+		22B30A41FF1C8AE6F989ABDE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 74DA369F67B9D6066F17B456 /* Cogilla */;
+			targetProxy = FC270850FF87A114F0C63C94 /* PBXContainerItemProxy */;
+		};
+		4754B19D8404ADB2F74A481F /* CogillaTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AAFCC6BCD46D567B54EFEE51;
+			buildPhases = (
+				E081EE364AC2627AD02BBAA9 /* Sources */,
+				3F0985E8FBE22147FE9C473A /* Frameworks */,
+				BB427FB9342F686F31E8156E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				22B30A41FF1C8AE6F989ABDE /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				EB5C704A07C2DD94BDC97848 /* CogillaTests */,
+			);
+			name = CogillaTests;
+			packageProductDependencies = (
+			);
+			productName = CogillaTests;
+			productReference = 79869405E6E4F5BA9B4317D3 /* CogillaTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		2A3ABE18A4A6484EDBB1BA42 /* CogillaUITests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = CogillaUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		F39464ABA814DCF032D234ED /* CogillaUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CogillaUITests;
+			sourceTree = "<group>";
+		};
+		71039E1E29F6F4C3D52A9F27 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		00DDD027CBEA34FD4653E234 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		849950CB35B1F6D3B0382B0D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DC1803518F0E0A389958C47F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 74DA369F67B9D6066F17B456;
+			remoteInfo = Cogilla;
+		};
+		2A465468630C75142C5C1184 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 74DA369F67B9D6066F17B456 /* Cogilla */;
+			targetProxy = DC1803518F0E0A389958C47F /* PBXContainerItemProxy */;
+		};
+		182871708171E44DC9910574 /* CogillaUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9C29A66FF34EA54118F9AED5;
+			buildPhases = (
+				71039E1E29F6F4C3D52A9F27 /* Sources */,
+				00DDD027CBEA34FD4653E234 /* Frameworks */,
+				849950CB35B1F6D3B0382B0D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2A465468630C75142C5C1184 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				F39464ABA814DCF032D234ED /* CogillaUITests */,
+			);
+			name = CogillaUITests;
+			packageProductDependencies = (
+			);
+			productName = CogillaUITests;
+			productReference = 2A3ABE18A4A6484EDBB1BA42 /* CogillaUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		86024CAD1E83101D97359D73 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				46F1FA52004402C9698B2915 /* Cogilla.app */,
+				79869405E6E4F5BA9B4317D3 /* CogillaTests.xctest */,
+				2A3ABE18A4A6484EDBB1BA42 /* CogillaUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FAD58DE7366495DB4650CFEF /* Main */ = {
+			isa = PBXGroup;
+			children = (
+				0417C940B9B4F30AAE3D4D70 /* Config.xcconfig */,
+				707A1B8AA6F495C9BF6658C2 /* Info.plist */,
+				0D149B90E7394297301C9019 /* it.json */,
+				5AB037D44B7F34530807E0F8 /* Cogilla */,
+				EB5C704A07C2DD94BDC97848 /* CogillaTests */,
+				F39464ABA814DCF032D234ED /* CogillaUITests */,
+				86024CAD1E83101D97359D73 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+			};
+			buildConfigurationList = 2929D8BC0CA11EC77EAF5AA0;
+			developmentRegion = it;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				it,
+				Base,
+			);
+			mainGroup = FAD58DE7366495DB4650CFEF;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 86024CAD1E83101D97359D73 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				74DA369F67B9D6066F17B456 /* Cogilla */,
+				4754B19D8404ADB2F74A481F /* CogillaTests */,
+				182871708171E44DC9910574 /* CogillaUITests */,
+			);
+		};
+		A29E99B3621E192E17928B0B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0417C940B9B4F30AAE3D4D70 /* Config.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		2D94E7EAB1CAABEC907C8222 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0417C940B9B4F30AAE3D4D70 /* Config.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		2929D8BC0CA11EC77EAF5AA0 /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A29E99B3621E192E17928B0B /* Debug */,
+				2D94E7EAB1CAABEC907C8222 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		38213484CC6394F1930BE04D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Cogilla;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		7D0EDB7F86E0F5949B11CFDB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Cogilla;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		2D5A9393D4D69C20F8743D27 /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				38213484CC6394F1930BE04D /* Debug */,
+				7D0EDB7F86E0F5949B11CFDB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5EA796757301AF23572AE7E8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE).tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Cogilla.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Cogilla";
+			};
+			name = Debug;
+		};
+		8E75E298AA9B89F28FFE08C6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE).tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Cogilla.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Cogilla";
+			};
+			name = Release;
+		};
+		AAFCC6BCD46D567B54EFEE51 /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5EA796757301AF23572AE7E8 /* Debug */,
+				8E75E298AA9B89F28FFE08C6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6936D52071E0CE99B4A55260 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Cogilla;
+			};
+			name = Debug;
+		};
+		3BD25BE9A7A8DB0C2CC06923 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Cogilla;
+			};
+			name = Release;
+		};
+		9C29A66FF34EA54118F9AED5 /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6936D52071E0CE99B4A55260 /* Debug */,
+				3BD25BE9A7A8DB0C2CC06923 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}
