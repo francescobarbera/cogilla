@@ -82,7 +82,7 @@ struct ConsentView: View {
                     Text(terms).whole().padding(.top, 8)
                         .environment(\.openURL, OpenURLAction { page = WebPage(url: $0); return .handled })
                 }
-                .padding(12)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.white, in: .rect(cornerRadius: 14))
                 .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(missing ? Color.orangeMark : .ink, lineWidth: missing ? 3 : 1.5) }
                 if missing { ErrorLine(t("consent.error")) }
