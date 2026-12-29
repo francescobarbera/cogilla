@@ -1,6 +1,6 @@
 import Foundation
 
-struct APIError: Error, Equatable {
+nonisolated struct APIError: Error, Equatable {
     /// 0 when the server was not reached.
     var status: Int
     var code: String
@@ -24,7 +24,7 @@ protocol CogillaAPI {
     func deleteAccount() async throws
 }
 
-struct Objection: Encodable, Equatable { var sentence: Int; var text: String }
+nonisolated struct Objection: Encodable, Equatable { var sentence: Int; var text: String }
 
 final class HTTPAPI: CogillaAPI {
     private let base: URL

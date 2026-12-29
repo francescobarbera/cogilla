@@ -43,7 +43,7 @@ enum PKCE {
     }
 }
 
-enum AuthError: Error { case cancelled, signedOut, failed }
+nonisolated enum AuthError: Error { case cancelled, signedOut, failed }
 
 /// Google sign-in through Cognito's page in the system's browser sheet (Google refuses embedded web views),
 /// with the authorization code + PKCE flow. The tokens stay in the Keychain of this device.
