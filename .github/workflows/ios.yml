@@ -10,8 +10,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    # Intel on purpose: GitHub often has no free Apple silicon machine and cancels the job after 15 minutes.
-    runs-on: macos-26-intel
+    # Apple silicon: on GitHub's Intel machines the simulator is so slow that the taps and searches of the UI test time out.
+    # If the job never starts, GitHub has no free machine: run it again later.
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
