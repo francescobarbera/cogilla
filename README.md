@@ -13,9 +13,13 @@ This repository starts from the approved product stories and design mock.
 
 ## Name and identity
 
-The app is called **Cogilla**, after its mascot, a polka-dot donkey (`frontend/src/mascot.ts`). She is the logo and she answers: her expression follows the exercise (sure of herself, thinking, defending, conceding).
+The app is called **Cogilla**, after its mascot, a polka-dot donkey (`frontend/src/mascot.ts`). She is the logo and she answers: her expression follows the exercise (sure of herself, listening, thinking, defending, conceding, smug). Her mood never tells whether a sentence is true.
 
 The current look ("Verde acqua") lives in `frontend/src/styles.css`: one column, rounded colour blocks, pill buttons, Radio Canada Big and Source Code Pro (self-hosted, OFL). Colours have fixed roles: sea-glass green for what the user says, orange for doubts and errors and for the sign-in button, teal for positive outcomes, night blue for text, buttons and Cogilla. Contrast ratios are noted at the top of the stylesheet.
+
+### Movement
+
+`frontend/src/motion.ts` plays five movements, each with one meaning everywhere: *arrive* (this is new), *sweep* (this sentence is under suspicion), *stamp* (you caught her), *shake* (no), *fly* (the Cogilla who was thinking is the one who answers). Speeds are 140, 240 and 480 ms. Rules: the player never waits for a movement, each plays once and when it is in view, the only loop is Cogilla thinking, only Cogilla bounces, and with `prefers-reduced-motion` nothing moves while moods, colours and labels still change.
 
 The app was first called "Deficienza Artificiale". That name is gone from everything a user sees. It is still in the repository name, the CDK stack id, the Amplify app name, the Secrets Manager secret names, and in two derivation strings in `backend/src/identity.ts` and `backend/src/token.ts`: these identify deployed resources and existing data, so changing them is a migration, not a rename.
 
