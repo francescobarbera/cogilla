@@ -18,7 +18,13 @@ final class RoundTests: XCTestCase {
     }
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
     private func text(_ part: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
-    private func waitFor(_ e: XCUIElement, _ seconds: Double = 20, line: UInt = #line) { XCTAssertTrue(e.waitForExistence(timeout: seconds), "not on screen: \(e)", line: line) }
+    private func waitFor(_ e: XCUIElement, _ seconds: Double = 20, line: UInt = #line) {
+        if e.waitForExistence(timeout: seconds) { return }
+        // What was on screen instead, for the log.
+        for l in app.debugDescription.split(separator: "\n") where l.contains("label:") || l.contains("identifier:") || l.contains("value:") { print("SCREEN \(l)") }
+        picture("not-found")
+        XCTFail("not on screen: \(e)", line: line)
+    }
 
     func testARoundFromSignInToProgress() {
         app.launch()
