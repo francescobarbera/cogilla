@@ -39,7 +39,7 @@ jobs:
           set -o pipefail
           xcodebuild test -project Cogilla.xcodeproj -scheme Cogilla -destination "platform=iOS Simulator,id=$SIMULATOR" \
             -derivedDataPath build -resultBundlePath build/result.xcresult -parallel-testing-enabled NO 2>&1 \
-            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*swift|Test Case|TEST|BUILD|failed|SCREEN" || { tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*swift|Test Case|TEST|BUILD|failed|SCREEN|Restarting|Fatal|Executed" || { tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
       - name: Collect the pictures
         if: always()
         run: xcrun xcresulttool export attachments --path ios/build/result.xcresult --output-path pictures || true; mkdir -p pictures; cp "$RUNNER_TEMP/xcodebuild.log" pictures/ || true

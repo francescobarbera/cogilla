@@ -220,7 +220,11 @@ final class GameModel {
         let ids = drafts
         guard !thinking else { return }
         guard !ids.isEmpty else { needsMark = true; return }
-        for id in ids { marks[id]?.missing = marks[id]?.text.trimmed.isEmpty ?? false }
+        for id in ids {
+            // Read before writing: doing both in one statement is an overlapping access, which stops the app.
+            let empty = marks[id]?.text.trimmed.isEmpty ?? false
+            marks[id]?.missing = empty
+        }
         guard !ids.contains(where: { marks[$0]?.missing == true }) else { return }
         let objections = ids.map { Objection(sentence: $0, text: marks[$0]?.text.trimmed ?? "") }
         for id in ids { marks[id]?.state = .pending }
