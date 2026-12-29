@@ -18,7 +18,8 @@ final class RoundTests: XCTestCase {
     }
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
     private func text(_ part: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
-    private func waitFor(_ e: XCUIElement, _ seconds: Double = 20, line: UInt = #line) {
+    /// Returns as soon as the element is there. The limit is long because GitHub's Intel simulator can take a minute for one screen.
+    private func waitFor(_ e: XCUIElement, _ seconds: Double = 120, line: UInt = #line) {
         if e.waitForExistence(timeout: seconds) { return }
         // What was on screen instead, for the log.
         for l in app.debugDescription.split(separator: "\n") where l.contains("label:") || l.contains("identifier:") || l.contains("value:") { print("SCREEN \(l)") }
@@ -28,14 +29,14 @@ final class RoundTests: XCTestCase {
 
     func testARoundFromSignInToProgress() {
         app.launch()
-        waitFor(element("google"), 120)
+        waitFor(element("google"))
         picture("1-ingresso")
         element("google").tap()
         // iOS asks before showing a site's sign-in page, unless the browser session is private.
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(NSPredicate(format: "label IN {'Continue', 'Continua'}")).firstMatch
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        if allow.waitForExistence(timeout: 20) { allow.tap() }
 
-        waitFor(element("consent"), 40)
+        waitFor(element("consent"))
         element("consent").tap()
         picture("2-termini")
         element("start").tap()
@@ -44,6 +45,7 @@ final class RoundTests: XCTestCase {
         picture("3-chiedi")
         element("question").tap()
         element("question").typeText("Come ha fatto Galileo a scoprire le lune di Giove?")
+        waitFor(app.toolbars.buttons["Fine"].firstMatch)
         app.toolbars.buttons["Fine"].firstMatch.tap()
         element("ask").tap()
 
@@ -53,6 +55,7 @@ final class RoundTests: XCTestCase {
         element("objection-2").tap()
         element("objection-2").typeText("Il libro è in latino")
         picture("4-dubita")
+        waitFor(app.toolbars.buttons["Fine"].firstMatch)
         app.toolbars.buttons["Fine"].firstMatch.tap()
         element("contest").tap()
         waitFor(text("Ha ceduto"))
