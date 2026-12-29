@@ -25,11 +25,19 @@ jobs:
           (cd e2e && nohup npx tsx server.ts > "$RUNNER_TEMP/server.log" 2>&1 &)
           for _ in $(seq 60); do curl -fs http://localhost:4173/__e2e/state > /dev/null && exit 0; sleep 1; done
           cat "$RUNNER_TEMP/server.log"; exit 1
+      # The list of simulators can be empty for a while on a machine that has just started.
+      - name: Start the simulator
+        run: |
+          for _ in $(seq 30); do
+            id=$(xcrun simctl list devices available | grep -m1 "iPhone 17 (" | grep -oE "[0-9A-F-]{36}") && break; sleep 5
+          done
+          echo "SIMULATOR=${id:?no iPhone 17 simulator}" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
       - name: Build and test
         working-directory: ios
         run: |
           set -o pipefail
-          xcodebuild test -project Cogilla.xcodeproj -scheme Cogilla -destination 'platform=iOS Simulator,name=iPhone 17' \
+          xcodebuild test -project Cogilla.xcodeproj -scheme Cogilla -destination "platform=iOS Simulator,id=$SIMULATOR" \
             -derivedDataPath build -resultBundlePath build/result.xcresult -parallel-testing-enabled NO 2>&1 \
             | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*swift|Test Case|TEST|BUILD|failed" || { tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
       - name: Collect the pictures
