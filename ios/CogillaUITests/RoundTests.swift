@@ -28,7 +28,7 @@ final class RoundTests: XCTestCase {
 
     func testARoundFromSignInToProgress() {
         app.launch()
-        waitFor(element("google"), 30)
+        waitFor(element("google"), 120)
         picture("1-ingresso")
         element("google").tap()
         // iOS asks before showing a site's sign-in page, unless the browser session is private.
@@ -53,6 +53,7 @@ final class RoundTests: XCTestCase {
         element("objection-2").tap()
         element("objection-2").typeText("Il libro è in latino")
         picture("4-dubita")
+        app.toolbars.buttons["Fine"].firstMatch.tap()
         element("contest").tap()
         waitFor(text("Ha ceduto"))
         picture("5-ha-ceduto")

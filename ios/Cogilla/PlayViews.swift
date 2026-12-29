@@ -13,6 +13,13 @@ struct PlayView: View {
         }
         .background(Color.sand)
         .animation(.easeOut(duration: 0.24), value: model.step)
+        // For every text box of the round: the return key starts a new line, so closing the keyboard needs its own button.
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(t("app.keyboard.done")) { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+            }
+        }
     }
 }
 
@@ -112,9 +119,6 @@ struct AskView: View {
                 }
                 .buttonStyle(.pill(wide: true)).disabled(busy || closed).accessibilityIdentifier("ask")
             }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button(t("app.keyboard.done")) { writing = false } }
         }
         .task {
             // A new example now and then, while the box is empty.

@@ -1,8 +1,9 @@
 // Public addresses of the Cogilla server. They are not secrets: the same kind of values are in the site's bundle.
 // Hosts only, without https://, because "//" starts a comment in this file.
 // They come from the outputs of the Cogilla stack: ApiUrl, CognitoDomain, IosClientId.
-COGILLA_API_HOST =
-COGILLA_COGNITO_HOST =
+COGILLA_API_HOST = 287wo11wh5.execute-api.eu-west-1.amazonaws.com
+COGILLA_COGNITO_HOST = cogilla.auth.eu-west-1.amazoncognito.com
+// Empty until the first deploy of the server part creates it.
 COGILLA_CLIENT_ID =
 COGILLA_SITE_HOST = cogilla.fun
 
