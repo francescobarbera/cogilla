@@ -2,6 +2,7 @@ import AuthenticationServices
 import CryptoKit
 import Foundation
 import Security
+import SwiftUI // WebAuthenticationSession exists only with both imports
 
 /// Who is signed in, read from the ID token.
 struct UserSession: Equatable {
