@@ -115,6 +115,20 @@ describe("DaStack", () => {
     expect(() => synth({ customDomain: "https://example.com" })).toThrow();
   });
 
+  it("creates one dashboard and two email alarms, inside CloudWatch's free tier", () => {
+    t.resourceCountIs("AWS::CloudWatch::Dashboard", 1);
+    t.resourceCountIs("AWS::CloudWatch::Alarm", 2);
+    t.hasResourceProperties("AWS::SNS::Subscription", { Protocol: "email", Endpoint: "privacy@example.com" });
+    t.hasResourceProperties("AWS::Lambda::Function", { LoggingConfig: Match.objectLike({ LogFormat: "JSON" }) });
+    const filters = Object.values(t.findResources("AWS::Logs::MetricFilter"));
+    expect(filters.length).toBeGreaterThan(0);
+    expect(filters.length).toBeLessThanOrEqual(10);
+  });
+
+  it("keeps the alarm email out of resource names, which the public deploy log prints", () => {
+    expect(Object.keys(t.toJSON().Resources).join()).not.toMatch(/privacy|example/i);
+  });
+
   it("rejects a daily limit outside 3–20", () => {
     expect(() => synth({ dailyLimit: 21 })).toThrow();
     expect(() => synth({ dailyLimit: 2 })).toThrow();

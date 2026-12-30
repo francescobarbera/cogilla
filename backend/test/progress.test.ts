@@ -117,8 +117,8 @@ describe("service", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     ctx.store.saveRound = async () => { throw new Error("SEGRETO"); };
     await expect(finish(ctx)).resolves.toBeTruthy();
-    expect(log.mock.calls.flat().join()).toContain("progress_save_failed");
-    expect(log.mock.calls.flat().join()).not.toContain("SEGRETO");
+    expect(JSON.stringify(log.mock.calls)).toContain("progress_save_failed");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("SEGRETO");
     log.mockRestore();
   });
   it("deleting the account removes the results", async () => {

@@ -1,3 +1,5 @@
+import { logUsage } from "./log.js";
+
 /** Minimal OpenRouter chat client. Server-side only: the key is read from Secrets Manager by the Lambda. */
 export interface ChatMessage { role: "system" | "user"; content: string }
 
@@ -18,12 +20,25 @@ export interface OpenRouterOptions {
   endpoint?: string;
 }
 
+interface Usage { prompt_tokens?: number; completion_tokens?: number }
+
 export class OpenRouterClient implements Llm {
   constructor(private readonly o: OpenRouterOptions) {
     if (!o.model) throw new Error("OPENROUTER_MODEL is not set");
   }
 
+  /** Logs how long the call took, answered or not, and the tokens it used when OpenRouter reports them. */
   async json(messages: ChatMessage[]): Promise<unknown> {
+    const started = performance.now();
+    const usage: Usage = {};
+    try {
+      return await this.call(messages, usage);
+    } finally {
+      logUsage("ai_call", { ms: Math.round(performance.now() - started), tokensIn: usage.prompt_tokens, tokensOut: usage.completion_tokens });
+    }
+  }
+
+  private async call(messages: ChatMessage[], usage: Usage): Promise<unknown> {
     const f = this.o.fetchFn ?? fetch;
     let res: Response;
     try {
@@ -49,8 +64,9 @@ export class OpenRouterClient implements Llm {
       throw new LlmError("network");
     }
     if (!res.ok) throw new LlmError(`http_${res.status}`);
-    let body: { choices?: { message?: { content?: string } }[] };
+    let body: { choices?: { message?: { content?: string } }[]; usage?: Usage };
     try { body = await res.json() as typeof body; } catch { throw new LlmError("bad_body"); }
+    Object.assign(usage, body.usage);
     const content = body.choices?.[0]?.message?.content;
     if (typeof content !== "string") throw new LlmError("no_content");
     return parseJsonObject(content);

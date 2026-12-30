@@ -8,11 +8,12 @@ import { CfnApp, CfnBranch } from "aws-cdk-lib/aws-amplify";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import { AttributeType, BillingMode, Table, TableEncryption } from "aws-cdk-lib/aws-dynamodb";
 import { Effect, PolicyStatement } from "aws-cdk-lib/aws-iam";
-import { Architecture, Runtime } from "aws-cdk-lib/aws-lambda";
+import { Architecture, LoggingFormat, Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction, OutputFormat } from "aws-cdk-lib/aws-lambda-nodejs";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 import { Secret } from "aws-cdk-lib/aws-secretsmanager";
 import type { Construct } from "constructs";
+import { Monitoring } from "./monitoring.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(here, "..", "..");
@@ -163,6 +164,8 @@ export class DaStack extends Stack {
       memorySize: 512,
       timeout: Duration.seconds(29),
       logGroup: logs,
+      // The metric filters in monitoring.ts read these lines as JSON.
+      loggingFormat: LoggingFormat.JSON,
       environment: {
         TABLE_NAME: table.tableName,
         DAILY_LIMIT: String(c.dailyLimit),
@@ -206,6 +209,8 @@ export class DaStack extends Stack {
     // Throttle the whole API: the per-user daily cap protects generation; this protects the free defence/review calls.
     const stage = api.defaultStage?.node.defaultChild as CfnStage;
     stage.defaultRouteSettings = { throttlingRateLimit: 10, throttlingBurstLimit: 20 };
+
+    new Monitoring(this, "Monitoring", { api, fn, logs, alarmEmail: c.contactEmail });
 
     /* ---------- Amplify branch with public build-time config only (no secrets) ---------- */
     new CfnBranch(this, "WebMain", {
