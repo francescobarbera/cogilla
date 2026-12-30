@@ -40,6 +40,8 @@ jobs:
         working-directory: tofu
       - run: tofu validate
         working-directory: tofu
+      - run: tofu test
+        working-directory: tofu
 
   # Publishes what was just merged. No AWS key is stored: GitHub's short-lived token is exchanged for a role that
   # trusts only this repository's main branch (infra/lib/deploy-access.ts).
