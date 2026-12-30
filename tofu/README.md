@@ -36,6 +36,8 @@ Then, in this folder:
     tofu plan -var-file=<private folder>/cogilla.tfvars
     tofu apply -var-file=<private folder>/cogilla.tfvars
 
+**The first time on what already exists**, copy the private `imports.tf` into this folder before `plan`: OpenTofu then takes over the existing resources instead of creating them again. The plan must say "will be imported" for each of them.
+
 Read the plan before typing "yes". Stop if it wants to destroy or replace something you did not mean to change.
 
 ## By hand
