@@ -66,7 +66,7 @@ GitHub holds no AWS key. The job exchanges a short-lived token for a role that t
 | What | Where |
 |---|---|
 | OpenRouter API key and monthly limit | `tofu/openrouter.tf`: OpenTofu creates the key and puts it in the encrypted parameter `/cogilla/openrouter` |
-| Google OAuth client secret | OpenTofu variable, from a password manager (`tofu/README.md`) |
+| Google OAuth client secret | Parameter Store, saved with `tofu/save-keys.sh` |
 | Google OAuth client id, model id, contact email, AWS and Cloudflare accounts | OpenTofu variables, in a private file (`tofu/README.md`) |
 | Site domain | OpenTofu variable `domain`. `www` redirects to it, and the Amplify address keeps working |
 | Daily cap | OpenTofu variable `daily_limit` (3–20, default **5**) → Lambda env `DAILY_LIMIT` and Amplify `VITE_DAILY_LIMIT` (shown as `{max}`), which the site picks up at the next deploy |
