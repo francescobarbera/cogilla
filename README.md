@@ -40,7 +40,7 @@ Then open `/index.html`. It also works from `file://`. Every UI state is reachab
 ```
 backend/   Lambda (TypeScript): quota, sealed exercise token, OpenRouter client, prompts, API handler
 infra/     AWS CDK stack (eu-west-1): Cognito (Google only), HTTP API + JWT authorizer, Lambda, DynamoDB, Secrets Manager, Amplify
-tofu/      OpenTofu: domain (Cloudflare, Porkbun), OpenRouter and Google sign-in secrets. Run by hand, see tofu/README.md
+tofu/      OpenTofu: all of Cogilla's services, to rebuild them from code. Not applied yet, see tofu/README.md
 frontend/  Vite + TypeScript app ported from design/ (strings from design/i18n/it.json)
 e2e/       Playwright smoke test against a local server with Cognito and OpenRouter mocked
 ```

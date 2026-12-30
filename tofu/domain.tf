@@ -15,24 +15,19 @@ resource "porkbun_nameservers" "site" {
   nameservers = cloudflare_zone.site.name_servers
 }
 
-# The Amplify app is still created by the CDK stack.
-data "aws_cloudformation_stack" "cogilla" {
-  name = "Cogilla"
-}
-
 resource "aws_amplify_domain_association" "site" {
-  app_id      = data.aws_cloudformation_stack.cogilla.outputs["AmplifyAppId"]
+  app_id      = aws_amplify_app.site.id
   domain_name = var.domain
 
   # Amplify waits for the DNS records below, and they need its answer first.
   wait_for_verification = false
 
   sub_domain {
-    branch_name = "main"
+    branch_name = aws_amplify_branch.main.branch_name
     prefix      = ""
   }
   sub_domain {
-    branch_name = "main"
+    branch_name = aws_amplify_branch.main.branch_name
     prefix      = "www"
   }
 }

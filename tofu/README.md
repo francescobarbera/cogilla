@@ -1,21 +1,26 @@
 # Cogilla in OpenTofu
 
-What Cogilla needs outside its CDK stack (`infra/`), so that it can be rebuilt from code:
+Everything Cogilla needs, so that it can be rebuilt from code:
 
 | File | What |
 |---|---|
 | `domain.tf` | Cloudflare zone and records, Porkbun nameservers, the link between the domain and the site |
-| `openrouter.tf` | OpenRouter workspace, key and monthly limit, and the AWS secret that holds the key |
-| `google.tf` | The AWS secret for Google sign-in, and the address to authorize at Google |
+| `site.tf` | The site on Amplify |
+| `api.tf` | The API and the Lambda behind it, with its permissions and logs |
+| `data.tf` | The database with its backups, and the key that seals the rounds in progress |
+| `sign-in.tf`, `google.tf` | Sign-in with Google |
+| `openrouter.tf` | OpenRouter workspace, key and monthly limit |
+| `monitoring.tf` | Dashboard and email alarms |
+| `deploy.tf` | What GitHub may do: publish the app's code and site, nothing else |
 
-The rest of the app is still created by CDK. It moves here next.
+**Not applied yet.** Until the switch, the AWS part is still created by CDK (`infra/`), and every change goes there too.
 
 ## Run it
 
 OpenTofu runs from the owner's computer, never from GitHub: its keys can take the site offline. This repository is public, so these stay in the owner's private `infrastructure` repository:
 
-- `cogilla.tfvars`: `aws_account_id` and `cloudflare_account_id`
-- `cogilla.tfbackend`: `bucket`, the private S3 bucket that keeps OpenTofu's records
+- `cogilla.tfvars`: the values without a default in `variables.tf`
+- `cogilla.tfbackend`: `bucket`, the private S3 bucket that keeps OpenTofu's records. The records contain the Google client secret: never make them public
 
 Sign in to the main AWS account as a user, not as root (root cannot enter another account), and set these keys in the terminal:
 
@@ -45,4 +50,9 @@ Read the plan before typing "yes". Stop if it wants to destroy or replace someth
 
 ## Rebuild from zero
 
-Add `-var from_zero=true` to `plan` and `apply`: the new OpenRouter key then goes into its AWS secret by itself.
+1. Create the empty secret for Google sign-in, and paste its value on AWS (see "By hand"): `tofu apply -target=aws_secretsmanager_secret.google`, with the usual `-var-file`.
+2. Run `plan` and `apply` with `-var from_zero=true`: the new OpenRouter key then goes into its AWS secret by itself.
+3. Put `tofu output deploy_role_arn` in the repository's Actions secret `AWS_DEPLOY_ROLE_ARN`, and run the deploy of `main` again.
+4. Click the link in the email AWS sends to confirm the alarms.
+
+The players' accounts and progress are data, not code. The table can go back to any moment of the last 7 days, always into a new table. The accounts have no backup, so `sign-in.tf` and `data.tf` refuse to delete either.

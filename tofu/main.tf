@@ -1,4 +1,4 @@
-# Cogilla's infrastructure outside the CDK stack: domain, DNS, sign-in and AI services.
+# Cogilla's whole infrastructure: domain, site, API, data, sign-in, AI and alarms.
 # How to run it: README.md in this folder. Nothing private goes in these files: the repository is public.
 
 terraform {
@@ -13,6 +13,14 @@ terraform {
   }
 
   required_providers {
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.7"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
+    }
     aws = {
       source  = "hashicorp/aws"
       version = "~> 6.0"
