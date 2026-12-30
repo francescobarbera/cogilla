@@ -7,6 +7,20 @@ mock_provider "aws" {
   mock_data "aws_secretsmanager_secret_version" {
     defaults = { secret_string = "{\"clientSecret\":\"dummy\"}" }
   }
+
+  # The provider checks the shape of these even when AWS is simulated.
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::000000000000:role/dummy" }
+  }
+  mock_resource "aws_sns_topic" {
+    defaults = { arn = "arn:aws:sns:eu-west-1:000000000000:dummy" }
+  }
+  mock_resource "aws_apigatewayv2_api" {
+    defaults = { execution_arn = "arn:aws:execute-api:eu-west-1:000000000000:dummy" }
+  }
+  mock_resource "aws_amplify_domain_association" {
+    defaults = { certificate_verification_dns_record = "_dummy.cogilla.fun. CNAME _dummy.acm-validations.aws." }
+  }
 }
 mock_provider "cloudflare" {}
 mock_provider "porkbun" {}
