@@ -1,6 +1,6 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from "aws-lambda";
 import { AdminDeleteUserCommand, AdminGetUserCommand, AdminUserGlobalSignOutCommand, CognitoIdentityProviderClient, UserNotFoundException } from "@aws-sdk/client-cognito-identity-provider";
-import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
+import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { dailyLimitFromEnv, modelDailyLimitFromEnv } from "./config.js";
 import { googleIdFromIdentities, type Identity, ownerKey } from "./identity.js";
 import { logEvent } from "./log.js";
@@ -79,23 +79,20 @@ export function createHandler(deps: () => Promise<Deps> | Deps, clientIds: reado
   };
 }
 
-/* ---------- production wiring (env only; secrets are fetched at runtime, never logged) ---------- */
-const secrets = new SecretsManagerClient({});
-const secretCache = new Map<string, Promise<string>>();
-function secret(arn: string | undefined, field?: string): Promise<string> {
-  if (!arn) return Promise.reject(new Error("secret_not_configured"));
-  const key = `${arn}#${field ?? ""}`;
-  let p = secretCache.get(key);
+/* ---------- production wiring (env only; keys are fetched at runtime, never logged) ---------- */
+const ssm = new SSMClient({});
+const parameterCache = new Map<string, Promise<string>>();
+/** An encrypted value in Parameter Store, by "name:version" (tofu/api.tf). */
+function parameter(name: string | undefined): Promise<string> {
+  if (!name) return Promise.reject(new Error("parameter_not_configured"));
+  let p = parameterCache.get(name);
   if (!p) {
-    p = secrets.send(new GetSecretValueCommand({ SecretId: arn })).then(out => {
-      const raw = out.SecretString ?? "";
-      if (!field) return raw;
-      const v = (JSON.parse(raw) as Record<string, unknown>)[field];
-      if (typeof v !== "string") throw new Error("secret_field_missing");
-      return v;
+    p = ssm.send(new GetParameterCommand({ Name: name, WithDecryption: true })).then(out => {
+      if (!out.Parameter?.Value) throw new Error("parameter_empty");
+      return out.Parameter.Value;
     });
-    p.catch(() => secretCache.delete(key));
-    secretCache.set(key, p);
+    p.catch(() => parameterCache.delete(name));
+    parameterCache.set(name, p);
   }
   return p;
 }
@@ -108,9 +105,9 @@ function productionDeps(): Deps {
     store: new DynamoUserStore(env.TABLE_NAME ?? ""),
     dailyLimit: dailyLimitFromEnv(env.DAILY_LIMIT),
     modelDailyLimit: modelDailyLimitFromEnv(env.MODEL_DAILY_LIMIT),
-    llm: new OpenRouterClient({ model: env.OPENROUTER_MODEL ?? "", apiKey: () => secret(env.OPENROUTER_SECRET_ARN, env.OPENROUTER_SECRET_FIELD || undefined) }),
-    // A failed load is not kept: the next request fetches the secret again.
-    tokenKey: () => (key ??= secret(env.TOKEN_SECRET_ARN).then(deriveKey).catch((e: unknown) => { key = undefined; throw e; })),
+    llm: new OpenRouterClient({ model: env.OPENROUTER_MODEL ?? "", apiKey: () => parameter(env.OPENROUTER_KEY_PARAMETER) }),
+    // A failed load is not kept: the next request fetches the key again.
+    tokenKey: () => (key ??= parameter(env.TOKEN_KEY_PARAMETER).then(deriveKey).catch((e: unknown) => { key = undefined; throw e; })),
     identity: cognitoIdentity(cognito, env.USER_POOL_ID ?? "")
   };
 }
