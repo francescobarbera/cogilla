@@ -44,7 +44,7 @@ export class Monitoring extends Construct {
       a.addOkAction(new SnsAction(topic));
     };
     alarm("ServerErrors", "Cogilla: 3 or more requests failed on the server in 15 minutes.", p.api.metricServerError({ period: window, statistic: "Sum" }));
-    alarm("AiNotAnswering", "Cogilla: the AI failed 3 or more times in 15 minutes. Check OpenRouter's status, credit and key.", aiFailures("Sum", "Failures", window));
+    alarm("AiNotAnswering", "Cogilla: the AI failed 3 or more player requests in 15 minutes. Check OpenRouter's status, credit and key.", aiFailures("Sum", "Failures", window));
 
     /* ---------- dashboard ---------- */
     const hour = Duration.hours(1), day = Duration.days(1);
@@ -59,7 +59,7 @@ export class Monitoring extends Construct {
     );
     dashboard.addWidgets(heading("## AI"));
     dashboard.addWidgets(
-      graph("AI calls and failures per hour", [aiDuration("SampleCount", "Calls"), aiFailures("Sum", "Failures")]),
+      graph("AI calls, and requests the AI failed, per hour", [aiDuration("SampleCount", "Calls"), aiFailures("Sum", "Failed requests")]),
       graph("AI answer time", [aiDuration("p50", "Typical"), aiDuration("p95", "Slowest 5%")], "ms"),
       graph("AI tokens per day", [tokensIn("Sum", "Sent", day), tokensOut("Sum", "Received", day)])
     );
