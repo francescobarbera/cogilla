@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
@@ -77,6 +78,13 @@ describe("DaStack", () => {
   it("stores only a counter/profile table with TTL; no exercise storage", () => {
     t.resourceCountIs("AWS::DynamoDB::Table", 1);
     t.hasResourceProperties("AWS::DynamoDB::Table", { TimeToLiveSpecification: { AttributeName: "ttl", Enabled: true }, BillingMode: "PAY_PER_REQUEST" });
+  });
+
+  it("backs the table up for the 7 days the privacy page states", () => {
+    t.hasResourceProperties("AWS::DynamoDB::Table", { PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true, RecoveryPeriodInDays: 7 } });
+    const texts = JSON.parse(readFileSync(new URL("../../design/i18n/it.json", import.meta.url), "utf8")) as Record<string, string>;
+    expect(texts["privacy.delete.body"]).toContain("7 giorni");
+    expect(texts["delete.body"]).toContain("7 giorni");
   });
 
   it("generates the token key in Secrets Manager and throttles the API", () => {
