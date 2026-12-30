@@ -43,10 +43,6 @@ resource "aws_cognito_user_pool_domain" "players" {
   domain       = var.sign_in_prefix
 }
 
-data "aws_secretsmanager_secret_version" "google" {
-  secret_id = aws_secretsmanager_secret.google.id
-}
-
 resource "aws_cognito_identity_provider" "google" {
   user_pool_id  = aws_cognito_user_pool.players.id
   provider_name = "Google"
@@ -54,7 +50,7 @@ resource "aws_cognito_identity_provider" "google" {
 
   provider_details = {
     client_id        = var.google_client_id
-    client_secret    = jsondecode(data.aws_secretsmanager_secret_version.google.secret_string)["clientSecret"]
+    client_secret    = var.google_client_secret
     authorize_scopes = "openid email profile"
   }
 

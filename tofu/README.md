@@ -18,21 +18,24 @@ Everything Cogilla needs, so that it can be rebuilt from code:
 OpenTofu runs from the owner's computer, never from GitHub: its keys can take the site offline. This repository is public, so these stay in the owner's private `infrastructure` repository:
 
 - `cogilla.tfvars`: the values without a default in `variables.tf`
-- `cogilla.tfbackend`: `bucket`, the private S3 bucket that keeps OpenTofu's records. The records contain the Google client secret: never make them public
+- `cogilla.tfbackend`: `bucket`, the private S3 bucket that keeps OpenTofu's records. The records contain the OpenRouter key and the Google client secret: never make them public
 
-Sign in to the main AWS account as a user, not as root (root cannot enter another account), and set these keys in the terminal:
+Sign in to the main AWS account as a user, not as root (root cannot enter another account), and set these keys in the terminal, from a password manager:
 
 | Variable | Where to create it | What it needs |
 |---|---|---|
 | `CLOUDFLARE_API_TOKEN` | Cloudflare, My Profile, API Tokens | Zone Edit and DNS Edit, only on this domain |
 | `PORKBUN_API_KEY`, `PORKBUN_SECRET_API_KEY` | porkbun.com/account/api | Permissions `read` and `domains`, only on this domain. Turn on API access in the domain's settings |
 | `OPENROUTER_MANAGEMENT_KEY` | OpenRouter, the Cogilla workspace, Keys, Management keys | Custom access: Read & Write on API keys and Workspaces. To build from zero there is no workspace yet: create it in the account's settings instead |
+| `TF_VAR_google_client_secret` | Google, see "By hand" | |
 
 Then, in this folder:
 
     tofu init -backend-config=<private folder>/cogilla.tfbackend
     tofu plan -var-file=<private folder>/cogilla.tfvars
     tofu apply -var-file=<private folder>/cogilla.tfvars
+
+**The first time on what already exists**, copy the private `imports.tf` into this folder before `plan`: OpenTofu then takes over the existing resources instead of creating them again. The plan must say "will be imported" for each of them.
 
 Read the plan before typing "yes". Stop if it wants to destroy or replace something you did not mean to change.
 
@@ -43,14 +46,15 @@ Read the plan before typing "yes". Stop if it wants to destroy or replace someth
 - **Google sign-in:** Google has no way to create the client from code.
   1. In the Google Cloud console, open Google Auth Platform and fill in Branding and Audience.
   2. In Clients, create a client of type "Web application".
-  3. Under "Authorized redirect URIs", add the address printed by `tofu output google_redirect_uri`.
-  4. Google shows the client secret only once. Save it in the AWS secret `cogilla/google-oauth` as `{"clientSecret": "..."}` and in a password manager.
+  3. Under "Authorized redirect URIs", add `https://<sign_in_prefix>.auth.eu-west-1.amazoncognito.com/oauth2/idpresponse` (later, `tofu output google_redirect_uri` prints it).
+  4. Google shows the client secret only once: save it in the password manager.
+
+The server's keys are not on this list: OpenTofu creates them and puts them in Parameter Store, encrypted. Parameter Store is free; Secrets Manager costs $0.40 a month for each secret.
 
 ## Rebuild from zero
 
-1. Create the empty secret for Google sign-in, and paste its value on AWS (see "By hand"): `tofu apply -target=aws_secretsmanager_secret.google`, with the usual `-var-file`.
-2. Run `plan` and `apply` with `-var from_zero=true`: the new OpenRouter key then goes into its AWS secret by itself.
-3. Put `tofu output deploy_role_arn` in the repository's Actions secret `AWS_DEPLOY_ROLE_ARN`, and run the deploy of `main` again.
-4. Click the link in the email AWS sends to confirm the alarms.
+1. Run `plan` and `apply`, without `imports.tf`.
+2. Put `tofu output deploy_role_arn` in the repository's Actions secret `AWS_DEPLOY_ROLE_ARN`, and run the deploy of `main` again.
+3. Click the link in the email AWS sends to confirm the alarms.
 
 The players' accounts and progress are data, not code. The table can go back to any moment of the last 7 days, always into a new table. The accounts have no backup, so `sign-in.tf` and `data.tf` refuse to delete either.

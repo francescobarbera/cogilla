@@ -4,9 +4,6 @@ mock_provider "aws" {
   mock_data "aws_iam_policy_document" {
     defaults = { json = "{}" }
   }
-  mock_data "aws_secretsmanager_secret_version" {
-    defaults = { secret_string = "{\"clientSecret\":\"dummy\"}" }
-  }
 
   # The provider checks the shape of these even when AWS is simulated.
   mock_resource "aws_iam_role" {
@@ -30,6 +27,7 @@ variables {
   aws_account_id        = "000000000000"
   cloudflare_account_id = "dummy"
   google_client_id      = "dummy.apps.googleusercontent.com"
+  google_client_secret  = "dummy"
   openrouter_model      = "vendor/model"
   contact_email         = "privacy@example.com"
 }
@@ -62,6 +60,12 @@ run "safe_by_default" {
   assert {
     condition     = one(aws_dynamodb_table.players.point_in_time_recovery).enabled && one(aws_dynamodb_table.players.point_in_time_recovery).recovery_period_in_days == 7
     error_message = "Backups must cover 7 days, as the privacy page says."
+  }
+
+  # Keys
+  assert {
+    condition     = alltrue([for p in [aws_ssm_parameter.openrouter, aws_ssm_parameter.token_key] : p.type == "SecureString"])
+    error_message = "Keys must be stored encrypted."
   }
 
   # Permissions
