@@ -115,6 +115,27 @@ describe("DaStack", () => {
     expect(() => synth({ customDomain: "https://example.com" })).toThrow();
   });
 
+  it("creates one dashboard and two email alarms, inside CloudWatch's free tier", () => {
+    t.resourceCountIs("AWS::CloudWatch::Dashboard", 1);
+    t.resourceCountIs("AWS::CloudWatch::Alarm", 2);
+    t.hasResourceProperties("AWS::SNS::Subscription", { Protocol: "email", Endpoint: "privacy@example.com" });
+    t.hasResourceProperties("AWS::Lambda::Function", { LoggingConfig: Match.objectLike({ LogFormat: "JSON" }) });
+    const [topic] = Object.keys(t.findResources("AWS::SNS::Topic"));
+    t.hasResourceProperties("AWS::SNS::Subscription", { TopicArn: { Ref: topic } });
+    for (const { Properties: p } of Object.values(t.findResources("AWS::CloudWatch::Alarm"))) {
+      // CDK writes a labelled metric under Metrics, a plain one on the alarm itself.
+      expect(p.Metrics ? { Statistic: p.Metrics[0].MetricStat.Stat, Period: p.Metrics[0].MetricStat.Period } : p).toMatchObject({ Statistic: "Sum", Period: 900 });
+      expect(p).toMatchObject({ Threshold: 3, AlarmActions: [{ Ref: topic }], OKActions: [{ Ref: topic }] });
+    }
+    const filters = Object.values(t.findResources("AWS::Logs::MetricFilter"));
+    expect(filters.length).toBeGreaterThan(0);
+    expect(filters.length).toBeLessThanOrEqual(10);
+  });
+
+  it("keeps the alarm email out of resource names, which the public deploy log prints", () => {
+    expect(Object.keys(t.toJSON().Resources).join()).not.toMatch(/privacy|example/i);
+  });
+
   it("rejects a daily limit outside 3–20", () => {
     expect(() => synth({ dailyLimit: 21 })).toThrow();
     expect(() => synth({ dailyLimit: 2 })).toThrow();

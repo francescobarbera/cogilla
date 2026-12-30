@@ -351,7 +351,7 @@ describe("logging", () => {
     const g = await service.generate(USER, { question: QUESTION });
     if (g.status !== "ok") throw new Error("setup");
     await service.contest(USER, { token: g.token.slice(0, -3) + "abc", objections: [{ sentence: 1, text: "OBIEZIONE-SEGRETA" }] }).catch(() => {});
-    const logged = spies.flatMap(s => s.mock.calls.flat()).map(String).join("\n");
+    const logged = spies.flatMap(s => s.mock.calls.flat()).map(x => JSON.stringify(x)).join("\n");
     expect(logged).not.toContain("SEGRETO-DOMANDA");
     expect(logged).not.toContain("OBIEZIONE-SEGRETA");
     expect(logged).not.toContain(g.token.slice(5, 30));

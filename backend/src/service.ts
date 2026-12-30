@@ -3,7 +3,7 @@ import { MAX_ATTEMPTS, MAX_OBJECTION_CHARS, MAX_QUESTION_CHARS, TOKEN_TTL_SECOND
 import { nextRomeMidnight, romeDay } from "./day.js";
 import { type Exercise, isLocked, score, type ReviewResult } from "./exercise.js";
 import type { Identity } from "./identity.js";
-import { logEvent } from "./log.js";
+import { logEvent, logUsage } from "./log.js";
 import { type ChatMessage, type Llm, LlmError } from "./openrouter.js";
 import { checkMessages, type DefenceItem, type DefenceReply, defenceMessages, type Generated, generateMessages, parseCheck, parseDefence, parseGenerated, parseTip, tipMessages } from "./prompts.js";
 import { buildProgress, type Progress, roundResult, type WeekSummary, weekStart, weekSummary } from "./progress.js";
@@ -148,6 +148,7 @@ export class Service {
       logEvent("generate_failed", (e as { name?: string }).name);
       throw await this.refunded(u, day, at, used, 500);
     }
+    logUsage("round_started");
     return { status: "ok" as const, sentences: ex.sentences, token, quota: this.quotaFrom(used, at) };
   }
 
@@ -255,6 +256,7 @@ export class Service {
     const ex = await this.open(u, (body as { token?: unknown })?.token);
     await this.consume(ex);
     const result = score(ex);
+    logUsage("round_finished");
     // The token is spent, so a failed save must not cost the user the review too.
     const today = romeDay(this.now());
     const week = await this.d.store.saveRound(u.sub, today, ex.id, roundResult(result)).then(() => this.week(u, today))
