@@ -24,11 +24,10 @@ mock_provider "porkbun" {}
 mock_provider "openrouter" {}
 
 variables {
-  records_passphrase    = "only-for-these-tests"
+  read_keys             = false
   aws_account_id        = "000000000000"
   cloudflare_account_id = "dummy"
   google_client_id      = "dummy.apps.googleusercontent.com"
-  google_client_secret  = "dummy"
   openrouter_model      = "vendor/model"
   contact_email         = "privacy@example.com"
 }

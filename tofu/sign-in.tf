@@ -50,7 +50,7 @@ resource "aws_cognito_identity_provider" "google" {
 
   provider_details = {
     client_id        = var.google_client_id
-    client_secret    = var.google_client_secret
+    client_secret    = data.aws_ssm_parameter.google.value
     authorize_scopes = "openid email profile"
   }
 

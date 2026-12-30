@@ -1,9 +1,3 @@
-variable "records_passphrase" {
-  description = "Encrypts OpenTofu's records. Given as TF_VAR_records_passphrase, never in a file."
-  type        = string
-  sensitive   = true
-}
-
 variable "aws_account_id" {
   description = "Cogilla's AWS account."
   type        = string
@@ -35,12 +29,6 @@ variable "openrouter_monthly_usd" {
 variable "google_client_id" {
   description = "The Google sign-in client."
   type        = string
-}
-
-variable "google_client_secret" {
-  description = "The secret of the Google sign-in client. Given as TF_VAR_google_client_secret, never in a file."
-  type        = string
-  sensitive   = true
 }
 
 variable "openrouter_model" {
@@ -86,4 +74,10 @@ variable "user_pool_name" {
   description = "The players' sign-in pool."
   type        = string
   default     = "cogilla"
+}
+
+variable "read_keys" {
+  description = "False only in tests: OpenTofu cannot simulate reading the keys yet."
+  type        = bool
+  default     = true
 }

@@ -4,30 +4,13 @@
 terraform {
   required_version = ">= 1.11"
 
-  # The bucket is given at "tofu init", because its name contains an account number.
+  # A private bucket in Cogilla's own account: the records contain two keys (see README.md).
+  # Its name is given at "tofu init", because it contains the account number.
   backend "s3" {
     key          = "cogilla.tfstate"
     region       = "eu-west-1"
     encrypt      = true
     use_lockfile = true
-  }
-
-  # The records contain keys. Encrypted here, before they leave the computer: who can read the bucket cannot read them.
-  encryption {
-    key_provider "pbkdf2" "passphrase" {
-      passphrase = var.records_passphrase
-    }
-    method "aes_gcm" "records" {
-      keys = key_provider.pbkdf2.passphrase
-    }
-    state {
-      method   = method.aes_gcm.records
-      enforced = true
-    }
-    plan {
-      method   = method.aes_gcm.records
-      enforced = true
-    }
   }
 
   required_providers {
@@ -59,16 +42,21 @@ terraform {
   }
 }
 
-# One sign-in, to the main account. From there it enters Cogilla's account, and refuses any other.
+# Uses the AWS sign-in of whoever runs it, a person or GitHub, and refuses any account but Cogilla's.
 provider "aws" {
   region              = "eu-west-1"
   allowed_account_ids = [var.aws_account_id]
-  assume_role {
-    role_arn = "arn:aws:iam::${var.aws_account_id}:role/OrganizationAccountAccessRole"
-  }
 }
 
-# These three read their keys from the environment (see README.md), never from a file here.
-provider "cloudflare" {}
-provider "porkbun" {}
-provider "openrouter" {}
+provider "cloudflare" {
+  api_token = local.keys["cloudflare"]
+}
+
+provider "porkbun" {
+  api_key        = local.keys["porkbun-api-key"]
+  secret_api_key = local.keys["porkbun-secret-key"]
+}
+
+provider "openrouter" {
+  api_key = local.keys["openrouter"]
+}
