@@ -22,8 +22,8 @@ Sign in to the main AWS account as a user, not as root (root cannot enter anothe
 | Variable | Where to create it | What it needs |
 |---|---|---|
 | `CLOUDFLARE_API_TOKEN` | Cloudflare, My Profile, API Tokens | Zone Edit and DNS Edit, only on this domain |
-| `PORKBUN_API_KEY`, `PORKBUN_SECRET_API_KEY` | porkbun.com/account/api | Only this domain. Turn on API access in the domain's settings |
-| `OPENROUTER_MANAGEMENT_KEY` | OpenRouter, Settings, Management Keys | |
+| `PORKBUN_API_KEY`, `PORKBUN_SECRET_API_KEY` | porkbun.com/account/api | Permissions `read` and `domains`, only on this domain. Turn on API access in the domain's settings |
+| `OPENROUTER_MANAGEMENT_KEY` | OpenRouter, the Cogilla workspace, Keys, Management keys | Custom access: Read & Write on API keys and Workspaces. To build from zero there is no workspace yet: create it in the account's settings instead |
 
 Then, in this folder:
 
