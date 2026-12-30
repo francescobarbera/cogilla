@@ -12,6 +12,24 @@ terraform {
     use_lockfile = true
   }
 
+  # The records contain keys. Encrypted here, before they leave the computer: who can read the bucket cannot read them.
+  encryption {
+    key_provider "pbkdf2" "passphrase" {
+      passphrase = var.records_passphrase
+    }
+    method "aes_gcm" "records" {
+      keys = key_provider.pbkdf2.passphrase
+    }
+    state {
+      method   = method.aes_gcm.records
+      enforced = true
+    }
+    plan {
+      method   = method.aes_gcm.records
+      enforced = true
+    }
+  }
+
   required_providers {
     archive = {
       source  = "hashicorp/archive"

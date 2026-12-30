@@ -1,3 +1,9 @@
+variable "records_passphrase" {
+  description = "Encrypts OpenTofu's records. Given as TF_VAR_records_passphrase, never in a file."
+  type        = string
+  sensitive   = true
+}
+
 variable "aws_account_id" {
   description = "Cogilla's AWS account."
   type        = string

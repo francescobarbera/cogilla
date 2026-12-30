@@ -20,7 +20,7 @@ Everything Cogilla needs, so that it can be rebuilt from code:
 OpenTofu runs from the owner's computer, never from GitHub: its keys can take the site offline. This repository is public, so these stay in the owner's private `infrastructure` repository:
 
 - `cogilla.tfvars`: the values without a default in `variables.tf`
-- `cogilla.tfbackend`: `bucket`, the private S3 bucket that keeps OpenTofu's records. The records contain the OpenRouter key and the Google client secret: never make them public
+- `cogilla.tfbackend`: `bucket`, the private S3 bucket that keeps OpenTofu's records. The records contain the OpenRouter key and the Google client secret, so they are encrypted with a passphrase
 
 Sign in to the main AWS account as a user, not as root (root cannot enter another account), and set these keys in the terminal, from a password manager:
 
@@ -30,6 +30,7 @@ Sign in to the main AWS account as a user, not as root (root cannot enter anothe
 | `PORKBUN_API_KEY`, `PORKBUN_SECRET_API_KEY` | porkbun.com/account/api | Permissions `read` and `domains`, only on this domain. Turn on API access in the domain's settings |
 | `OPENROUTER_MANAGEMENT_KEY` | OpenRouter, the Cogilla workspace, Keys, Management keys | Custom access: Read & Write on API keys and Workspaces. To build from zero there is no workspace yet: create it in the account's settings instead |
 | `TF_VAR_google_client_secret` | Google, see "By hand" | |
+| `TF_VAR_records_passphrase` | The password manager: a random password | At least 16 characters. Without it the records cannot be read: everything would have to be imported again |
 
 Then, in this folder:
 
