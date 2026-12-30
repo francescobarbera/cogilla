@@ -11,26 +11,15 @@ resource "openrouter_api_key" "cogilla" {
   limit        = var.openrouter_monthly_usd
   limit_reset  = "monthly"
 
-  # A new key would leave the server with the old one.
+  # When the key is replaced, the old one works until the server has the new one.
   lifecycle {
-    prevent_destroy = true
+    create_before_destroy = true
   }
 }
 
 # Where the server reads the key.
-resource "aws_secretsmanager_secret" "openrouter" {
-  name = "cogilla/openrouter"
-
-  lifecycle {
-    prevent_destroy = true
-  }
-}
-
-# OpenRouter shows a key only when it is created, so this is possible only for a new one.
-resource "aws_secretsmanager_secret_version" "openrouter" {
-  count = var.from_zero ? 1 : 0
-
-  secret_id                = aws_secretsmanager_secret.openrouter.id
-  secret_string_wo         = openrouter_api_key.cogilla.key
-  secret_string_wo_version = 1
+resource "aws_ssm_parameter" "openrouter" {
+  name  = "/cogilla/openrouter"
+  type  = "SecureString" # encrypted
+  value = openrouter_api_key.cogilla.key
 }

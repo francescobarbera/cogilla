@@ -26,8 +26,8 @@ data "aws_iam_policy_document" "api" {
     resources = [aws_dynamodb_table.players.arn]
   }
   statement {
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [aws_secretsmanager_secret.token_key.arn, aws_secretsmanager_secret.openrouter.arn]
+    actions   = ["ssm:GetParameter"]
+    resources = [aws_ssm_parameter.token_key.arn, aws_ssm_parameter.openrouter.arn]
   }
   statement {
     actions   = ["cognito-idp:AdminGetUser", "cognito-idp:AdminUserGlobalSignOut", "cognito-idp:AdminDeleteUser"]
@@ -70,15 +70,17 @@ resource "aws_lambda_function" "api" {
 
   environment {
     variables = {
-      TABLE_NAME            = aws_dynamodb_table.players.name
-      DAILY_LIMIT           = tostring(var.daily_limit)
-      MODEL_DAILY_LIMIT     = tostring(var.model_daily_limit)
-      OPENROUTER_MODEL      = var.openrouter_model
-      OPENROUTER_SECRET_ARN = aws_secretsmanager_secret.openrouter.arn
-      TOKEN_SECRET_ARN      = aws_secretsmanager_secret.token_key.arn
-      USER_POOL_ID          = aws_cognito_user_pool.players.id
-      USER_POOL_CLIENT_IDS  = "${aws_cognito_user_pool_client.site.id},${aws_cognito_user_pool_client.iphone.id}"
-      NODE_OPTIONS          = "--enable-source-maps"
+      TABLE_NAME           = aws_dynamodb_table.players.name
+      DAILY_LIMIT          = tostring(var.daily_limit)
+      MODEL_DAILY_LIMIT    = tostring(var.model_daily_limit)
+      OPENROUTER_MODEL     = var.openrouter_model
+      USER_POOL_ID         = aws_cognito_user_pool.players.id
+      USER_POOL_CLIENT_IDS = "${aws_cognito_user_pool_client.site.id},${aws_cognito_user_pool_client.iphone.id}"
+      NODE_OPTIONS         = "--enable-source-maps"
+
+      # With the version, so that a new key also restarts the Lambda, which keeps the old one in memory.
+      OPENROUTER_KEY_PARAMETER = "${aws_ssm_parameter.openrouter.name}:${aws_ssm_parameter.openrouter.version}"
+      TOKEN_KEY_PARAMETER      = "${aws_ssm_parameter.token_key.name}:${aws_ssm_parameter.token_key.version}"
     }
   }
 

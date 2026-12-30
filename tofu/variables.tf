@@ -26,15 +26,15 @@ variable "openrouter_monthly_usd" {
   default     = 10
 }
 
-variable "from_zero" {
-  description = "True when building everything anew: the new OpenRouter key is put in its secret. False when the key already exists."
-  type        = bool
-  default     = false
+variable "google_client_id" {
+  description = "The Google sign-in client."
+  type        = string
 }
 
-variable "google_client_id" {
-  description = "The Google sign-in client. Its secret is in the AWS secret cogilla/google-oauth."
+variable "google_client_secret" {
+  description = "The secret of the Google sign-in client. Given as TF_VAR_google_client_secret, never in a file."
   type        = string
+  sensitive   = true
 }
 
 variable "openrouter_model" {

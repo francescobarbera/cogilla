@@ -41,13 +41,9 @@ ephemeral "random_password" "token_key" {
   special = false
 }
 
-resource "aws_secretsmanager_secret" "token_key" {
-  name        = "cogilla/token-key"
-  description = "Key material for the encrypted exercise token (generated)."
-}
-
-resource "aws_secretsmanager_secret_version" "token_key" {
-  secret_id                = aws_secretsmanager_secret.token_key.id
-  secret_string_wo         = ephemeral.random_password.token_key.result
-  secret_string_wo_version = 1 # raise it to make a new key
+resource "aws_ssm_parameter" "token_key" {
+  name             = "/cogilla/token-key"
+  type             = "SecureString" # encrypted
+  value_wo         = ephemeral.random_password.token_key.result
+  value_wo_version = 1 # raise it to make a new key
 }
