@@ -28,7 +28,7 @@ terraform {
     }
     openrouter = {
       source  = "OpenRouterTeam/openrouter"
-      version = "0.3.522"
+      version = "0.3.521"
     }
   }
 }
