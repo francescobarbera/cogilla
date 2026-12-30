@@ -74,10 +74,12 @@ struct AboutView: View {
             }
             .block(.sea, radius: 24)
             Text(t("about.lead")).font(.ui(22, .semibold)).whole()
-            Text(t("about.what")).whole()
-            Text(t("about.why")).whole()
+
+            heading("about.why.title")
+            ForEach(["words", "gaps", "tone"], id: \.self) { Text(t("about.why.\($0)")).whole() }
 
             heading("about.round.title")
+            Text(t("about.what")).whole()
             step(1, "steps.ask", ["about.ask.body"])
             step(2, "steps.doubt", ["about.doubt.body", "about.defence.body"])
             step(3, "steps.review", ["about.review.body"])
