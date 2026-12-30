@@ -3,8 +3,8 @@ import { fmtNumber, t as T } from "./i18n.js";
 import { cogilla } from "./mascot.js";
 
 /*
- * "Cos'è Cogilla": the same explanation on the landing and on its own page. It follows one made-up round, drawn with
- * the pieces of the real screens. Its rules (1 to 3 errors, one insist, half points, 5 days out of 7) are the ones the
+ * "Cos'è Cogilla": the same explanation on the landing and on its own page. It opens with why a real AI gets
+ * things wrong, then follows one made-up round, drawn with the pieces of the real screens. Its rules (1 to 3 errors, one insist, half points, 5 days out of 7) are the ones the
  * backend applies: change them together.
  */
 const TRICKS: readonly Trick[] = ["inventato", "generalizzazione", "cifra", "causa", "fonte"];
@@ -26,9 +26,12 @@ export function about(level: 2 | 3, max: number, ic: (name: string) => string): 
   const privacy = `<a href="#privacy" data-act="privacy">${T("consent.privacy")}</a>`;
   return `<div class="about">
   <p class="about-lead">${T("about.lead")}</p>
-  <p>${T("about.what")}</p>
-  <p>${T("about.why")}</p>
+  ${h("about.why.title")}
+  <p>${T("about.why.words")}</p>
+  <p>${T("about.why.gaps")}</p>
+  <p>${T("about.why.tone")}</p>
   ${h("about.round.title")}
+  <p>${T("about.what")}</p>
   <ol class="about-steps">
     <li>${step(1, "steps.ask")}
       <p>${T("about.ask.body")}</p>

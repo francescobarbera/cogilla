@@ -302,14 +302,16 @@ describe("what Cogilla is", () => {
     await setup({ logged: false, max: 20 }).app.start();
     const onLanding = body();
     expect(onLanding).toContain("Hai 20 domande al giorno.");
-    expect($$(".about h3")).toHaveLength(3);
+    expect($$(".about h3")).toHaveLength(4);
+    expect($(".about h3")!.textContent).toBe("Perché un’AI sbaglia");
+    expect(onLanding).toContain("allucinazioni");
     document.documentElement.scrollTop = 5000;
     $(".foot [data-act=about]")!.click();
     expect(document.documentElement.scrollTop).toBe(0);
     expect($("h1")!.textContent).toBe("Cos’è Cogilla");
     expect(location.hash).toBe("#cos-e-cogilla");
     expect(body()).toBe(onLanding);
-    expect($$(".about h2")).toHaveLength(3);
+    expect($$(".about h2")).toHaveLength(4);
     expect($(".foot [aria-current=page]")!.textContent).toBe("Cos’è Cogilla");
     $("[data-act=back]")!.click();
     expect($(".hero")).not.toBeNull();
@@ -560,7 +562,7 @@ describe("copy review 12/11/2026: singular keys, insist empty error, short no-ch
       "review.halfNote": "Frase scelta bene ma motivo sbagliato: vale mezzo."
     });
     // 162 approved keys, plus the progress page, the pagella, the privacy notice, the helplines, the creators and the explanation
-    expect(Object.keys(it_)).toHaveLength(291);
+    expect(Object.keys(it_)).toHaveLength(294);
   });
   it("header aria uses the singular at 1 domanda left and the plural otherwise", async () => {
     await setup({ left: 1 }).app.start();
