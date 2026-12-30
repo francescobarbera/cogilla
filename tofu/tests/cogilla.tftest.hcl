@@ -74,10 +74,10 @@ run "safe_by_default" {
     error_message = "No wildcard actions."
   }
   assert {
-    condition = alltrue(flatten([for s in data.aws_iam_policy_document.deploy_trust.statement : [for c in s.condition : c.test == "StringEquals"]])) && contains(
-      flatten([for s in data.aws_iam_policy_document.deploy_trust.statement : [for c in s.condition : c.values]]),
-      "repo:francescobarbera@2471086/cogilla@1454540584:ref:refs/heads/main"
-    )
+    condition = jsonencode([for s in data.aws_iam_policy_document.deploy_trust.statement : { for c in s.condition : c.variable => [c.test, tolist(c.values)] }]) == jsonencode([{
+      "token.actions.githubusercontent.com:aud" = ["StringEquals", ["sts.amazonaws.com"]]
+      "token.actions.githubusercontent.com:sub" = ["StringEquals", ["repo:francescobarbera@2471086/cogilla@1454540584:ref:refs/heads/main"]]
+    }])
     error_message = "Only this repository's main branch may deploy, by exact match."
   }
 
@@ -103,4 +103,13 @@ run "rejects_a_wrong_daily_limit" {
     daily_limit = 21
   }
   expect_failures = [var.daily_limit]
+}
+
+run "rejects_limits_that_are_not_whole" {
+  command = plan
+  variables {
+    daily_limit       = 3.5
+    model_daily_limit = 1.5
+  }
+  expect_failures = [var.daily_limit, var.model_daily_limit]
 }

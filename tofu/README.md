@@ -66,7 +66,7 @@ OpenTofu creates the other two by itself, for the server: `/cogilla/openrouter` 
 
 1. Create the account and the bucket for the records (private `infrastructure` repository), and save the keys with `./save-keys.sh`.
 2. Run `plan` and `apply`, without `imports.tf`.
-3. Put `tofu output deploy_role_arn` in the repository's Actions secret `AWS_DEPLOY_ROLE_ARN`, and run the deploy of `main` again.
+3. Put `tofu output deploy_role_arn` in the repository's Actions secret `AWS_DEPLOY_ROLE_ARN`, and run the deploy of `main` again. This needs the deploy without CDK (#27).
 4. Click the link in the email AWS sends to confirm the alarms.
 
 The players' accounts and progress are data, not code. The table can go back to any moment of the last 7 days, always into a new table. The accounts have no backup, so `sign-in.tf` and `data.tf` refuse to delete either.

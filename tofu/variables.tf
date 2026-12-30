@@ -47,8 +47,8 @@ variable "daily_limit" {
   default     = 5
 
   validation {
-    condition     = var.daily_limit >= 3 && var.daily_limit <= 20
-    error_message = "daily_limit must be 3-20."
+    condition     = var.daily_limit >= 3 && var.daily_limit <= 20 && floor(var.daily_limit) == var.daily_limit
+    error_message = "daily_limit must be a whole number, 3-20."
   }
 }
 
@@ -58,8 +58,8 @@ variable "model_daily_limit" {
   default     = 100
 
   validation {
-    condition     = var.model_daily_limit >= 1 && var.model_daily_limit <= 1000
-    error_message = "model_daily_limit must be 1-1000."
+    condition     = var.model_daily_limit >= 1 && var.model_daily_limit <= 1000 && floor(var.model_daily_limit) == var.model_daily_limit
+    error_message = "model_daily_limit must be a whole number, 1-1000."
   }
 }
 
