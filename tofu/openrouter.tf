@@ -10,6 +10,11 @@ resource "openrouter_api_key" "cogilla" {
   workspace_id = openrouter_workspace.cogilla.id
   limit        = var.openrouter_monthly_usd
   limit_reset  = "monthly"
+
+  # A new key would leave the server with the old one.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # Where the server reads the key.
