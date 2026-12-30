@@ -2,13 +2,13 @@
 
 # These open the other services. They are read at every run and never saved in OpenTofu's records.
 ephemeral "aws_ssm_parameter" "key" {
-  for_each = var.read_keys ? toset(["cloudflare", "openrouter", "porkbun-api-key", "porkbun-secret-key"]) : []
+  for_each = var.read_keys ? toset(["cloudflare", "openrouter"]) : []
 
   arn = "arn:aws:ssm:eu-west-1:${var.aws_account_id}:parameter/cogilla/keys/${each.key}"
 }
 
 locals {
-  keys = { for name in ["cloudflare", "openrouter", "porkbun-api-key", "porkbun-secret-key"] :
+  keys = { for name in ["cloudflare", "openrouter"] :
     name => try(ephemeral.aws_ssm_parameter.key[name].value, null)
   }
 }

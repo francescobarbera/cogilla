@@ -1,4 +1,5 @@
-# Porkbun (where the domain was bought) points to Cloudflare (DNS), which points to Amplify (the site).
+# Cloudflare (DNS) points to Amplify (the site). Porkbun, where the domain was bought, points to Cloudflare:
+# that part is in the private "infrastructure" repository, because who controls Porkbun controls the domain.
 
 resource "cloudflare_zone" "site" {
   account = { id = var.cloudflare_account_id }
@@ -10,9 +11,9 @@ resource "cloudflare_zone" "site" {
   }
 }
 
-resource "porkbun_nameservers" "site" {
-  domain      = var.domain
-  nameservers = cloudflare_zone.site.name_servers
+output "name_servers" {
+  description = "What Porkbun must point to."
+  value       = cloudflare_zone.site.name_servers
 }
 
 resource "aws_amplify_domain_association" "site" {

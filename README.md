@@ -39,7 +39,7 @@ Then open `/index.html`. It also works from `file://`. Every UI state is reachab
 
 ```
 backend/   Lambda (TypeScript): quota, sealed exercise token, OpenRouter client, prompts, API handler
-tofu/      OpenTofu: everything on AWS (eu-west-1), Cloudflare, Porkbun and OpenRouter. Applied by hand, see tofu/README.md
+tofu/      OpenTofu: what runs on AWS (eu-west-1), Cloudflare and OpenRouter. Applied by hand, see tofu/README.md
 frontend/  Vite + TypeScript app ported from design/ (strings from design/i18n/it.json)
 e2e/       Playwright smoke test against a local server with Cognito and OpenRouter mocked
 ```
@@ -59,7 +59,7 @@ cd e2e && npm run e2e        # uses /opt/google/chrome/chrome locally, or CHROME
 
 **Changes in `tofu/` do not go live by themselves:** apply them by hand (`tofu/README.md`), before the merge when the new code needs them.
 
-GitHub holds no AWS key. The job exchanges a short-lived token for a role that trusts only this repository's `main` branch, never pull requests or forks, and can only publish the code and the site (`tofu/deploy.tf`). The role's address is in the repository's Actions secret `AWS_DEPLOY_ROLE_ARN`.
+GitHub holds no AWS key. The job exchanges a short-lived token for a role that trusts only this repository's `main` branch, never pull requests or forks, and can only publish the code and the site. The role is defined in the owner's private `infrastructure` repository. The role's address is in the repository's Actions secret `AWS_DEPLOY_ROLE_ARN`.
 
 ### Configuration
 

@@ -6,13 +6,15 @@ set -euo pipefail
 
 item="${1:-}"
 region=eu-west-1
-names=(cloudflare openrouter porkbun-api-key porkbun-secret-key google-client-secret)
+# "keys" are read by the code in this folder, "owner" only by the private "infrastructure" repository.
+names=(keys/cloudflare keys/openrouter keys/google-client-secret owner/porkbun-api-key owner/porkbun-secret-key)
 
 account=$(aws sts get-caller-identity --query Account --output text)
 read -rp "Save the keys in AWS account $account? Type yes: " answer
 [[ $answer == yes ]] || exit 1
 
-for name in "${names[@]}"; do
+for path in "${names[@]}"; do
+  name=${path#*/}
   if [[ -n $item ]]; then
     value=$(op read --no-newline "$item/$name")
   else
@@ -25,7 +27,7 @@ for name in "${names[@]}"; do
   fi
   # Through standard input: a value written on the command line would be visible to other programs.
   printf '%s' "$value" |
-    jq -Rs --arg name "/cogilla/keys/$name" '{Name: $name, Value: ., Type: "SecureString", Overwrite: true}' |
+    jq -Rs --arg name "/cogilla/$path" '{Name: $name, Value: ., Type: "SecureString", Overwrite: true}' |
     aws ssm put-parameter --region "$region" --cli-input-json file:///dev/stdin >/dev/null
   echo "$name: saved"
 done

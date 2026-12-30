@@ -41,7 +41,7 @@ jobs:
         working-directory: tofu
 
   # Publishes what was just merged. No AWS key is stored: GitHub's short-lived token is exchanged for a role that
-  # trusts only this repository's main branch (tofu/deploy.tf).
+  # trusts only this repository's main branch (defined in the private infrastructure repository).
   deploy:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'francescobarbera/cogilla'

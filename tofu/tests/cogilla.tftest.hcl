@@ -20,7 +20,6 @@ mock_provider "aws" {
   }
 }
 mock_provider "cloudflare" {}
-mock_provider "porkbun" {}
 mock_provider "openrouter" {}
 
 variables {
@@ -70,15 +69,12 @@ run "safe_by_default" {
 
   # Permissions
   assert {
-    condition     = !anytrue([for a in flatten([for d in [data.aws_iam_policy_document.api, data.aws_iam_policy_document.deploy] : [for s in d.statement : tolist(s.actions)]]) : strcontains(a, "*")])
+    condition     = !anytrue([for a in flatten([for s in data.aws_iam_policy_document.api.statement : tolist(s.actions)]) : strcontains(a, "*")])
     error_message = "No wildcard actions."
   }
   assert {
-    condition = jsonencode([for s in data.aws_iam_policy_document.deploy_trust.statement : { for c in s.condition : c.variable => [c.test, tolist(c.values)] }]) == jsonencode([{
-      "token.actions.githubusercontent.com:aud" = ["StringEquals", ["sts.amazonaws.com"]]
-      "token.actions.githubusercontent.com:sub" = ["StringEquals", ["repo:francescobarbera@2471086/cogilla@1454540584:ref:refs/heads/main"]]
-    }])
-    error_message = "Only this repository's main branch may deploy, by exact match."
+    condition     = endswith(aws_iam_role.api.permissions_boundary, ":policy/cogilla-boundary")
+    error_message = "The server's role must carry the limit set outside this repository."
   }
 
   # The site's settings are public
