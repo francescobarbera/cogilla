@@ -48,7 +48,7 @@ nonisolated enum AuthError: Error { case cancelled, signedOut, failed }
 /// Google sign-in through Cognito's page in the system's browser sheet (Google refuses embedded web views),
 /// with the authorization code + PKCE flow. The tokens stay in the Keychain of this device.
 final class AuthStore {
-    /// Same value as IOS_CALLBACK_URL in infra/lib/stack.ts.
+    /// Same value as callback_urls in tofu/sign-in.tf.
     static let callback = "cogilla://signin"
 
     private struct Tokens: Codable { var id: String; var refresh: String }

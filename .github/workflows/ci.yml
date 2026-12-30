@@ -19,9 +19,6 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
-      - name: cdk synth (dummy context, no AWS credentials)
-        run: npx cdk synth --quiet -c googleClientId=dummy.apps.googleusercontent.com -c openrouterModel=dummy/model -c cognitoDomainPrefix=da-dummy -c contactEmail=privacy@example.com
-        working-directory: infra
       - run: npx playwright install --with-deps chromium
         working-directory: e2e
       - run: npm run e2e
@@ -44,7 +41,7 @@ jobs:
         working-directory: tofu
 
   # Publishes what was just merged. No AWS key is stored: GitHub's short-lived token is exchanged for a role that
-  # trusts only this repository's main branch (infra/lib/deploy-access.ts).
+  # trusts only this repository's main branch (tofu/deploy.tf).
   deploy:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'francescobarbera/cogilla'

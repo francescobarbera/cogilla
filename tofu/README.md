@@ -13,8 +13,6 @@ Everything Cogilla needs, so that it can be rebuilt from code:
 | `monitoring.tf` | Dashboard and email alarms |
 | `deploy.tf` | What GitHub may do: publish the app's code and site, nothing else |
 
-**Not applied yet.** Until the switch, the AWS part is still created by CDK (`infra/`), and every change goes there too.
-
 ## Run it
 
 OpenTofu runs from the owner's computer, never from GitHub: its keys can take the site offline. This repository is public, so these stay in the owner's private `infrastructure` repository:

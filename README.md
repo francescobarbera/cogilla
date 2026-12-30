@@ -21,7 +21,7 @@ The current look ("Verde acqua") lives in `frontend/src/styles.css`: one column,
 
 `frontend/src/motion.ts` plays five movements, each with one meaning everywhere: *arrive* (this is new), *sweep* (this sentence is under suspicion), *stamp* (you caught her), *shake* (no), *fly* (the Cogilla who was thinking is the one who answers). Speeds are 140, 240 and 480 ms. Rules: the player never waits for a movement, each plays once and when it is in view, the only loop is Cogilla thinking, only Cogilla bounces, and with `prefers-reduced-motion` nothing moves while moods, colours and labels still change.
 
-The app was first called "Deficienza Artificiale". That name is gone from everything a user sees. It is still in the repository name, the CDK stack id, the Amplify app name, the Secrets Manager secret names, and in two derivation strings in `backend/src/identity.ts` and `backend/src/token.ts`: these identify deployed resources and existing data, so changing them is a migration, not a rename.
+The app was first called "Deficienza Artificiale". That name is gone from everything a user sees. It is still in the repository name, the Amplify app name, the Secrets Manager secret names, and in two derivation strings in `backend/src/identity.ts` and `backend/src/token.ts`: these identify deployed resources and existing data, so changing them is a migration, not a rename.
 
 ## Design mock
 
@@ -39,8 +39,7 @@ Then open `/index.html`. It also works from `file://`. Every UI state is reachab
 
 ```
 backend/   Lambda (TypeScript): quota, sealed exercise token, OpenRouter client, prompts, API handler
-infra/     AWS CDK stack (eu-west-1): Cognito (Google only), HTTP API + JWT authorizer, Lambda, DynamoDB, Secrets Manager, Amplify
-tofu/      OpenTofu: all of Cogilla's services, to rebuild them from code. Not applied yet, see tofu/README.md
+tofu/      OpenTofu: everything on AWS (eu-west-1), Cloudflare, Porkbun and OpenRouter. Applied by hand, see tofu/README.md
 frontend/  Vite + TypeScript app ported from design/ (strings from design/i18n/it.json)
 e2e/       Playwright smoke test against a local server with Cognito and OpenRouter mocked
 ```
@@ -50,40 +49,32 @@ e2e/       Playwright smoke test against a local server with Cognito and OpenRou
 ```bash
 npm ci
 npm run typecheck && npm run lint && npm test && npm run build
-cd infra && npx cdk synth --quiet -c googleClientId=dummy.apps.googleusercontent.com \
-  -c openrouterModel=dummy/model -c cognitoDomainPrefix=da-dummy -c contactEmail=privacy@example.com
-cd ../e2e && npm run e2e        # uses /opt/google/chrome/chrome locally, or CHROME_PATH; CI installs Chromium
+(cd tofu && tofu init -backend=false && tofu validate && tofu test)   # no keys needed
+cd e2e && npm run e2e        # uses /opt/google/chrome/chrome locally, or CHROME_PATH; CI installs Chromium
 ```
-
-`cdk synth` needs no AWS credentials.
 
 ### Deploys
 
-**Every merge to `main` goes live.** When the checks pass, the `deploy` job in `.github/workflows/ci.yml` runs `scripts/deploy.sh`: backend first, then the site. If the backend fails, the site is not published. If a newer merge is already on `main`, the older run skips and the newer one publishes both.
+**Every merge to `main` publishes the code.** When the checks pass, the `deploy` job in `.github/workflows/ci.yml` runs `scripts/deploy.sh`: backend first, then the site. If the backend fails, the site is not published. If a newer merge is already on `main`, the older run skips and the newer one publishes both. To undo a release, revert its merge on `main`.
 
-GitHub holds no AWS key. The job exchanges a short-lived token for a role that trusts only this repository's `main` branch, never pull requests or forks. The role and the settings the job reads (`/cogilla/deploy-settings` in Parameter Store) are in a separate stack, deployed by hand once and again whenever one of those settings changes:
+**Changes in `tofu/` do not go live by themselves:** apply them by hand (`tofu/README.md`), before the merge when the new code needs them.
 
-```bash
-cd infra && npx cdk deploy CogillaDeployAccess -c account=… -c googleClientId=… -c openrouterModel=… -c cognitoDomainPrefix=… -c contactEmail=…
-```
-
-Its `RoleArn` output goes in the repository's Actions secret `AWS_DEPLOY_ROLE_ARN`. To undo a release, revert its merge on `main`.
+GitHub holds no AWS key. The job exchanges a short-lived token for a role that trusts only this repository's `main` branch, never pull requests or forks, and can only publish the code and the site (`tofu/deploy.tf`). The role's address is in the repository's Actions secret `AWS_DEPLOY_ROLE_ARN`.
 
 ### Configuration
 
 | What | Where |
 |---|---|
-| OpenRouter API key | Secrets Manager secret `cogilla/openrouter` (plain string), created by hand. Set the monthly spend limit on the key in OpenRouter. |
-| Google OAuth client secret | Secrets Manager secret `cogilla/google-oauth`, JSON field `clientSecret`, created by hand |
-| Google OAuth client id, model id, Cognito domain prefix, contact email | CDK context: `-c googleClientId=… -c openrouterModel=… -c cognitoDomainPrefix=… -c contactEmail=…` |
-| Target AWS account | CDK context `-c account=<account id>`. Pass it on every deploy: CDK then stops if the active credentials belong to another account. |
-| Site domain | CDK context `customDomain` (set in `infra/cdk.json`; pass `-c customDomain=` to leave it out). Adds the domain to the sign-in and API origins and redirects `www` to it. Linking the domain to the Amplify app (certificate and DNS records) is in `tofu/`. |
-| Daily cap | CDK context `dailyLimit` (3–20, default 5) → Lambda env `DAILY_LIMIT` and Amplify `VITE_DAILY_LIMIT` (shown as `{max}`). Set to **5** in `infra/cdk.json` |
-| Model-call cap | CDK context `modelDailyLimit` (1–1000) → Lambda env `MODEL_DAILY_LIMIT`. Default **100**: a long answer (7 sentences) with every sentence contested and insisted uses 1 check + 1 generate + 7 contest + 7 insist + 1 review = 17 calls; 5 domande = 85; the remaining ~15 cover refused/rephrase retries (those count, because the model was called). A refused or rephrase question uses 2. The live value, set in `infra/cdk.json`, is also **100**: raise it together with `dailyLimit`. |
-| Exercise-token key | Generated by Secrets Manager in the stack |
-| Frontend | Public `VITE_*` build vars, set on the Amplify branch by the stack; see `frontend/.env.example` for a local preview |
+| OpenRouter API key and monthly limit | `tofu/openrouter.tf`; the key is in the Secrets Manager secret `cogilla/openrouter` (plain string) |
+| Google OAuth client secret | Secrets Manager secret `cogilla/google-oauth`, JSON field `clientSecret`, pasted by hand |
+| Google OAuth client id, model id, contact email, AWS and Cloudflare accounts | OpenTofu variables, in a private file (`tofu/README.md`) |
+| Site domain | OpenTofu variable `domain`. `www` redirects to it, and the Amplify address keeps working |
+| Daily cap | OpenTofu variable `daily_limit` (3–20, default **5**) → Lambda env `DAILY_LIMIT` and Amplify `VITE_DAILY_LIMIT` (shown as `{max}`), which the site picks up at the next deploy |
+| Model-call cap | OpenTofu variable `model_daily_limit` (1–1000, default **100**) → Lambda env `MODEL_DAILY_LIMIT`. A long answer (7 sentences) with every sentence contested and insisted uses 1 check + 1 generate + 7 contest + 7 insist + 1 review = 17 calls; 5 domande = 85; the remaining ~15 cover refused/rephrase retries (those count, because the model was called). A refused or rephrase question uses 2. Raise it together with `daily_limit`. |
+| Exercise-token key | Generated by OpenTofu, in the secret `cogilla/token-key` |
+| Frontend | Public `VITE_*` build vars, set on the Amplify branch by OpenTofu; see `frontend/.env.example` for a local preview |
 
-The Google OAuth client needs the redirect URI `https://<cognitoDomainPrefix>.auth.eu-west-1.amazoncognito.com/oauth2/idpresponse`.
+The Google OAuth client needs the redirect URI `https://<sign_in_prefix>.auth.eu-west-1.amazoncognito.com/oauth2/idpresponse`.
 
 ### How it works
 
@@ -95,4 +86,4 @@ The Google OAuth client needs the redirect URI `https://<cognitoDomainPrefix>.au
 - **Users:** every API call re-checks the Cognito user with `AdminGetUser` (same `sub`, Google identity present), so a deleted user's still-valid JWT gets `403 identity_unavailable` (also for a disabled user, a `sub` mismatch or no Google identity); `401` means only a missing or invalid token. The frontend redirects to sign-in only on `401`, at most once per tab session until `/me` succeeds; on `403 identity_unavailable` it never redirects and shows an error whose only action is signing out. Delete account: global sign-out, remove the profile from DynamoDB, then delete the Cognito user. The day counters stay until their TTL (2 days), so the same Google account cannot reset its caps by deleting and signing in again.
 - **Backups:** the table can be restored to any second of the last 7 days (always into a new table). The privacy page states these days. Cognito users are not in the backup, and progress is keyed by the Cognito `sub`, so keep the user pool.
 - **Logs:** the backend logs only fixed event names, short codes and numbers (`backend/src/log.ts`), never text or who the player is. Kept for two weeks.
-- **Monitoring:** `infra/lib/monitoring.ts` turns those logs into metrics and creates the CloudWatch dashboard `Cogilla` (players, AI, health) and two alarms: 3 failed requests, or 3 AI failures, in 15 minutes. Alarms go by email to `contactEmail`, which must confirm the subscription once from the message AWS sends after the first deploy.
+- **Monitoring:** `tofu/monitoring.tf` turns those logs into metrics and creates the CloudWatch dashboard `Cogilla` (players, AI, health) and two alarms: 3 failed requests, or 3 AI failures, in 15 minutes. Alarms go by email to `contact_email`, which must confirm the subscription once from the message AWS sends after the first apply.

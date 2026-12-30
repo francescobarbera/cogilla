@@ -9,7 +9,7 @@ variable "cloudflare_account_id" {
 }
 
 variable "domain" {
-  description = "The site's domain, bought by hand on Porkbun. Same value as customDomain in infra/cdk.json."
+  description = "The site's domain, bought by hand on Porkbun."
   type        = string
   default     = "cogilla.fun"
 }
