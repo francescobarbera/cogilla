@@ -31,10 +31,6 @@ terraform {
       version = "~> 5.0"
     }
     # The next two can take the domain or the AI budget away, and are young or unofficial: exact versions only.
-    porkbun = {
-      source  = "marcfrederick/porkbun"
-      version = "1.4.0"
-    }
     openrouter = {
       source  = "OpenRouterTeam/openrouter"
       version = "0.3.521"
@@ -50,11 +46,6 @@ provider "aws" {
 
 provider "cloudflare" {
   api_token = local.keys["cloudflare"]
-}
-
-provider "porkbun" {
-  api_key        = local.keys["porkbun-api-key"]
-  secret_api_key = local.keys["porkbun-secret-key"]
 }
 
 provider "openrouter" {

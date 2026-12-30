@@ -38,6 +38,9 @@ data "aws_iam_policy_document" "api" {
 resource "aws_iam_role" "api" {
   name               = "cogilla-api"
   assume_role_policy = data.aws_iam_policy_document.api_trust.json
+
+  # The most a role created here can ever do. The limit is set in the private "infrastructure" repository.
+  permissions_boundary = "arn:aws:iam::${var.aws_account_id}:policy/cogilla-boundary"
 }
 
 resource "aws_iam_role_policy" "api" {

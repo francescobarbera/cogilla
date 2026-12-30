@@ -52,3 +52,10 @@ resource "aws_amplify_branch" "main" {
     VITE_DAILY_LIMIT       = tostring(var.daily_limit)
   }
 }
+
+# How the deploy script finds the site.
+resource "aws_ssm_parameter" "amplify_app" {
+  name  = "/cogilla/amplify-app-id"
+  type  = "String"
+  value = aws_amplify_app.site.id
+}
