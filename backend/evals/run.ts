@@ -133,6 +133,8 @@ function report(label: string, rounds: Round[]) {
   say(`  BAD ROUNDS SHOWN         ${count(r => isBad(r.judged!), judged)}  (true sentence called an error ${count(r => r.judged!.falseErrors.length, judged)}, bad explanation ${count(r => r.judged!.badExplanations.length, judged)}, hidden error ${count(r => r.judged!.hiddenErrors.length, judged)})`);
   say(`  ERRORS TO THINK ABOUT    ${pct(judged.reduce((n, r) => n + (r.judged!.byThinking?.length ?? 0), 0), judged.reduce((n, r) => n + r.errors!.length, 0))}; rounds that are good and have one: ${count(r => !isBad(r.judged!) && r.judged!.byThinking?.length, rounds)}`);
   say(`  errors by trick          ${TRICKS.map(t => `${t} ${ok.flatMap(r => r.errors!).filter(e => e.trick === t).length}`).join(", ")}`);
+  // Always in the same place means that players learn where to look instead of thinking.
+  say(`  where the errors are     ${[...new Set(ok.flatMap(r => r.errors!.map(e => e.sentence)))].sort((x, y) => x - y).map(p => `sentence ${p + 1}: ${ok.flatMap(r => r.errors!).filter(e => e.sentence === p).length}`).join(", ")}`);
   say(`  gives the answer away      ${count(r => r.judged!.contradictions?.length, judged)}`);
   say(`  tip about reading        ${count(r => r.judged!.tipOnTopic, judged)}`);
   say(`  gives in when right      ${count(r => r.concededWhenRight, ok.filter(r => r.concededWhenRight !== undefined))}`);
