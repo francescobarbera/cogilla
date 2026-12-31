@@ -23,7 +23,7 @@ variable "sign_in_prefix" {
 variable "openrouter_daily_usd" {
   description = "The most the app can spend on AI in a day. When it is reached, the AI stops until midnight UTC."
   type        = number
-  default     = 5
+  default     = 20
 }
 
 variable "google_client_id" {
