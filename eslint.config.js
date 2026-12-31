@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/**", "**/dist/**", "**/dist-e2e/**", "design/**", "test-results/**", "playwright-report/**"] },
+  { ignores: ["**/node_modules/**", "**/dist/**", "**/dist-e2e/**", ".evals-baseline/**", "design/**", "test-results/**", "playwright-report/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -11,5 +11,6 @@ export default tseslint.config(
       "no-console": ["error", { allow: ["error", "warn"] }],
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }]
     }
-  }
+  },
+  { files: ["backend/evals/**"], rules: { "no-console": "off" } }
 );

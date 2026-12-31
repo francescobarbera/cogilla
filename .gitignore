@@ -22,3 +22,7 @@ xcuserdata/
 *.tfvars
 *.tfbackend
 tofu/imports.tf
+
+# Evals with the real model
+backend/evals/results/
+.evals-baseline/

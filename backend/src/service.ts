@@ -1,11 +1,11 @@
-import { randomUUID } from "node:crypto";
-import { MAX_ATTEMPTS, MAX_OBJECTION_CHARS, MAX_QUESTION_CHARS, TOKEN_TTL_SECONDS } from "./config.js";
+import { randomInt, randomUUID } from "node:crypto";
+import { CHOICE_SIZE, GENERATE_BUDGET_MS, LAST_PLACE, MAX_ATTEMPTS, MAX_OBJECTION_CHARS, MAX_QUESTION_CHARS, MODEL_TIMEOUT_MS, RETRY_MIN_MS, ROUND_ATTEMPTS, TOKEN_TTL_SECONDS } from "./config.js";
 import { nextRomeMidnight, romeDay } from "./day.js";
 import { type Exercise, isLocked, score, type ReviewResult } from "./exercise.js";
 import type { Identity } from "./identity.js";
 import { logEvent, logUsage } from "./log.js";
 import { type ChatMessage, type Llm, LlmError } from "./openrouter.js";
-import { checkMessages, type DefenceItem, type DefenceReply, defenceMessages, type Generated, generateMessages, parseCheck, parseDefence, parseGenerated, parseTip, tipMessages } from "./prompts.js";
+import { checkMessages, chooseMessages, type DefenceItem, type DefenceReply, defenceMessages, type Generated, generateMessages, parseCheck, parseChoice, parseDefence, parseGenerated, parseTip, parseVerify, tipMessages, verifyMessages } from "./prompts.js";
 import { buildProgress, type Progress, roundResult, type WeekSummary, weekStart, weekSummary } from "./progress.js";
 import type { UserStore } from "./store.js";
 import { seal, unseal } from "./token.js";
@@ -16,10 +16,21 @@ export interface User { sub: string; username: string; owner: string }
 export interface Deps {
   store: UserStore;
   llm: Llm;
+  /** The models that write and check a round, when they are not the one that does everything else. */
+  writer?: Llm;
+  checker?: Llm;
   tokenKey: () => Promise<Buffer>;
   dailyLimit: number;
   /** Max model calls per Google identity per Europe/Rome day (MODEL_DAILY_LIMIT). */
   modelDailyLimit: number;
+  /** How many rounds are written at the same time, to keep the best one. 1 when missing. */
+  drafts?: number;
+  /** A stronger model that picks the best of every CHOICE_SIZE drafts, or none; it replaces the check of each draft. */
+  chooser?: Llm;
+  /** Answers the objections; the main model when missing. */
+  defender?: Llm;
+  /** Ways of writing a round, each with its own kinds of error. Every draft takes another one, so rounds are not all alike. */
+  recipes?: string[];
   identity: Identity;
   now?: () => Date;
 }
@@ -35,6 +46,21 @@ const PURPOSE = "exercise";
 /** Model failures where no usable response came back: the model unit is given back. */
 const isTransportFailure = (e: unknown) => e instanceof LlmError && (e.code === "network" || e.code.startsWith("http_") || e.code === "bad_body" || e.code === "no_content");
 const isModelLimit = (e: unknown) => e instanceof ApiError && e.code === "model_limit";
+/** The model answered, but with something that cannot be used: null, so that the round is written again. */
+const orNull = (e: unknown) => {
+  if (!(e instanceof LlmError && (e.code.startsWith("invalid") || e.code === "not_json" || e.code === "no_content"))) throw e;
+  logEvent("llm_invalid_output", e.code);
+  return null;
+};
+
+/** A round that passed its check. rank: 0 untouched, 1 without some sentences, 2 without its opening. */
+interface Draft { round: Generated; rank: number }
+
+function shuffled<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) { const j = randomInt(i + 1); [out[i], out[j]] = [out[j]!, out[i]!]; }
+  return out;
+}
 
 export class Service {
   constructor(private readonly d: Deps) {}
@@ -75,11 +101,11 @@ export class Service {
    * (also for answers that end up refused or rephrase, since the model was called), and given back only
    * if no usable response came back.
    */
-  private async callModel(u: User, messages: ChatMessage[]): Promise<unknown> {
+  private async callModel(u: User, messages: ChatMessage[], timeoutMs?: number, llm = this.d.llm): Promise<unknown> {
     const day = romeDay(this.now());
     if ((await this.d.store.reserve(u.owner, day, this.d.modelDailyLimit, "MODEL")) === null) throw new ApiError(429, "model_limit");
     try {
-      return await this.d.llm.json(messages);
+      return await llm.json(messages, timeoutMs);
     } catch (e) {
       if (isTransportFailure(e)) await this.d.store.refund(u.owner, day, "MODEL").catch(err => logEvent("quota_error", (err as { name?: string }).name));
       throw e;
@@ -96,22 +122,77 @@ export class Service {
     }
   }
 
+  /** One writing of the round, or null when the model answered with something unusable: worth a new try, unlike a failed call. */
+  private async write(u: User, question: string, timeoutMs: number, recipe?: string): Promise<Generated | null> {
+    return this.callModel(u, generateMessages(question, recipe, randomInt(1, LAST_PLACE + 1)), timeoutMs, this.d.writer).then(parseGenerated).catch(orNull);
+  }
+
   /**
-   * The content check and the answer run side by side: the check adds no waiting time, and the answer
-   * leaves the server only if the check passed. A failed check fails the whole generation (never an "ok").
+   * One draft: written, then its facts confirmed by a second model call. Every planted error must be really wrong, well
+   * explained and findable by thinking, and no other sentence may be wrong. Sentences that fail are dropped.
    */
-  private async checkAndGenerate(u: User, question: string): Promise<Generated> {
-    const [check, answer] = await Promise.allSettled([
-      this.callModel(u, checkMessages(question)).then(parseCheck),
-      this.callModel(u, generateMessages(question)).then(parseGenerated)
-    ]);
-    // Either one can stop the question, even if the other call failed.
-    const said = [check.status === "fulfilled" ? check.value : null, answer.status === "fulfilled" ? answer.value.status : null];
-    if (said.includes("self_harm")) return { status: "self_harm" };
-    if (said.includes("refused")) return { status: "refused" };
-    const errors = [check, answer].flatMap(r => (r.status === "rejected" ? [r.reason as unknown] : []));
-    if (errors.length) throw errors.find(isModelLimit) ?? errors[0];
-    return (answer as PromiseFulfilledResult<Generated>).value;
+  private async draft(u: User, written: Generated | null, attempt: number, timeout: () => number): Promise<Draft | null> {
+    if (written?.status !== "ok") return null;
+    const { sentences, errors } = written;
+    const checked = await this.callModel(u, verifyMessages(sentences, errors), timeout(), this.d.checker).then(raw => parseVerify(raw, sentences, errors)).catch(orNull);
+    if (!checked) return null;
+    const { round, lostOpening, ...faults } = checked, trimmed = faults.falseErrors + faults.triviaErrors + faults.hiddenErrors > 0;
+    if (trimmed) logUsage(round ? "round_trimmed" : "round_rejected", { attempt, ...faults });
+    // An opening names the subject: without it the rest may read badly.
+    return round && { round: { ...written, ...round }, rank: lostOpening ? 2 : trimmed ? 1 : 0 };
+  }
+
+  /** Splits the drafts in groups and lets the chooser pick one from each, at the same time. */
+  private chosen(u: User, question: string, written: (Generated | null)[], timeout: () => number): Promise<Draft | null>[] {
+    const usable = written.flatMap(w => (w?.status === "ok" ? [w] : []));
+    return Array.from({ length: Math.ceil(usable.length / CHOICE_SIZE) }, async (_, g) => {
+      const group = usable.slice(g * CHOICE_SIZE, (g + 1) * CHOICE_SIZE);
+      const pick = await this.callModel(u, chooseMessages(question, group), timeout(), this.d.chooser).then(raw => parseChoice(raw, group)).catch(orNull);
+      if (!pick) { logUsage("round_rejected", { drafts: group.length }); return null; }
+      const { index, sentences, errors } = pick;
+      return { round: { ...group[index]!, sentences, errors }, rank: sentences.length < group[index]!.sentences.length ? 1 : 0 };
+    });
+  }
+
+  /**
+   * Writes some drafts at the same time and keeps the best one that passed its check; the content check of the question
+   * runs beside the first ones, so it adds no wait. If none is good enough they are written again (ROUND_ATTEMPTS in all,
+   * while there is time). If none ever is, or every call fails, generation fails and the domanda is refunded.
+   */
+  private async verifiedRound(u: User, question: string): Promise<Generated> {
+    const deadline = performance.now() + GENERATE_BUDGET_MS;
+    const left = () => deadline - performance.now();
+    const timeout = () => Math.max(1, Math.min(MODEL_TIMEOUT_MS, Math.floor(left())));
+    const check = this.callModel(u, checkMessages(question)).then(parseCheck);
+    check.catch(() => {}); // read below, once the first drafts are written
+    const recipes = shuffled(this.d.recipes ?? []), many = this.d.drafts ?? 1;
+    let spare = null as Draft | null;
+    for (let attempt = 1; ; attempt++) {
+      const writings = await Promise.allSettled(Array.from({ length: many }, (_, i) => this.write(u, question, timeout(), recipes[((attempt - 1) * many + i) % recipes.length])));
+      const written = writings.flatMap(w => (w.status === "fulfilled" ? [w.value] : []));
+      const verdict = attempt === 1 ? await check.then(v => ({ v }), (e: unknown) => ({ e })) : { v: "ok" as const };
+      // The check can stop the question alone, even if every writing failed; so can one writing for self-harm, or most of them.
+      const said = ["v" in verdict ? verdict.v : null, ...written.map(w => w?.status)];
+      if (said.includes("self_harm")) return { status: "self_harm" };
+      const most = (status: string) => written.filter(w => w?.status === status).length * 2 > written.length;
+      if (said[0] === "refused" || (most("refused") && !spare)) return { status: "refused" };
+      const failed = [...("e" in verdict ? [verdict.e] : []), ...writings.flatMap(w => (w.status === "rejected" ? [w.reason as unknown] : []))];
+      if ("e" in verdict || failed.length === writings.length) {
+        if (spare && !("e" in verdict)) return spare.round;
+        throw failed.find(isModelLimit) ?? failed[0];
+      }
+      if (most("rephrase") && !spare) return { status: "rephrase" };
+
+      const checks = await Promise.allSettled(this.d.chooser ? this.chosen(u, question, written, timeout) : written.map(w => this.draft(u, w, attempt, timeout)));
+      const drafts = checks.flatMap(c => (c.status === "fulfilled" && c.value ? [c.value] : []));
+      for (const d of drafts) if (!spare || d.rank < spare.rank) spare = d;
+      if (spare && spare.rank < 2) return spare.round;
+      const broken = checks.flatMap(c => (c.status === "rejected" ? [c.reason as unknown] : []));
+      if (attempt >= ROUND_ATTEMPTS || left() < RETRY_MIN_MS || (checks.length && broken.length === checks.length)) {
+        if (spare) return spare.round;
+        throw broken.find(isModelLimit) ?? broken[0] ?? new LlmError("invalid_round");
+      }
+    }
   }
 
   /** Generate: reserve 1 domanda atomically, call the model, refund on refuse/rephrase/failure. */
@@ -128,7 +209,7 @@ export class Service {
     let result;
     try {
       key = await this.d.tokenKey();
-      result = await this.checkAndGenerate(u, question);
+      result = await this.verifiedRound(u, question);
     } catch (e) {
       if (isModelLimit(e)) throw await this.refunded(u, day, at, used, 429, "model_limit");
       const fromModel = e instanceof LlmError;
@@ -194,7 +275,7 @@ export class Service {
 
   /** One model call per objection, so a prompt only ever carries the truth of the sentence it is about. */
   private async defendOne(u: User, ex: Exercise, item: DefenceItem): Promise<DefenceReply> {
-    const [r] = parseDefence(await this.callModel(u, defenceMessages(ex, [item])), ex, [item]);
+    const [r] = parseDefence(await this.callModel(u, defenceMessages(ex, [item]), undefined, this.d.defender), ex, [item]);
     if (!r) throw new LlmError("invalid_defence_item");
     return r;
   }
@@ -261,11 +342,10 @@ export class Service {
     const today = romeDay(this.now());
     const week = await this.d.store.saveRound(u.sub, today, ex.id, roundResult(result)).then(() => this.week(u, today))
       .catch((e: unknown) => { logEvent("progress_save_failed", (e as { name?: string }).name); return undefined; });
-    const missed = result.items.flatMap(it => (it.kind === "missed" ? [it.trick] : []));
-    const caught = result.items.flatMap(it => (it.kind === "catch" ? [it.trick] : []));
+    const missed = result.items.flatMap(it => (it.kind === "missed" ? [it.sentence] : []));
     let tip = ex.tip;
     try {
-      tip = parseTip(await this.callModel(u, tipMessages(ex, missed, caught)));
+      tip = parseTip(await this.callModel(u, tipMessages(ex, missed)));
     } catch (e) {
       logEvent("llm_failed", isModelLimit(e) ? "model_limit" : e instanceof LlmError ? e.code : "unknown");
     }

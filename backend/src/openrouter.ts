@@ -5,7 +5,7 @@ export interface ChatMessage { role: "system" | "user"; content: string }
 
 export interface Llm {
   /** Returns the parsed JSON object produced by the model. Throws LlmError on any failure. */
-  json(messages: ChatMessage[]): Promise<unknown>;
+  json(messages: ChatMessage[], timeoutMs?: number): Promise<unknown>;
 }
 
 export class LlmError extends Error {
@@ -15,6 +15,8 @@ export class LlmError extends Error {
 export interface OpenRouterOptions {
   apiKey: () => Promise<string>;
   model: string;
+  /** Lets the model think before it answers. Off when missing. */
+  effort?: "low" | "medium" | "high";
   fetchFn?: typeof fetch;
   timeoutMs?: number;
   endpoint?: string;
@@ -28,17 +30,17 @@ export class OpenRouterClient implements Llm {
   }
 
   /** Logs how long the call took, answered or not, and the tokens it used when OpenRouter reports them. */
-  async json(messages: ChatMessage[]): Promise<unknown> {
+  async json(messages: ChatMessage[], timeoutMs = this.o.timeoutMs ?? 20_000): Promise<unknown> {
     const started = performance.now();
     const usage: Usage = {};
     try {
-      return await this.call(messages, usage);
+      return await this.call(messages, usage, timeoutMs);
     } finally {
       logUsage("ai_call", { ms: Math.round(performance.now() - started), tokensIn: usage.prompt_tokens, tokensOut: usage.completion_tokens });
     }
   }
 
-  private async call(messages: ChatMessage[], usage: Usage): Promise<unknown> {
+  private async call(messages: ChatMessage[], usage: Usage, timeoutMs: number): Promise<unknown> {
     const f = this.o.fetchFn ?? fetch;
     let res: Response;
     try {
@@ -52,13 +54,15 @@ export class OpenRouterClient implements Llm {
         body: JSON.stringify({
           model: this.o.model,
           messages,
-          temperature: 0.7,
-          max_tokens: 1200,
+          // Models that think refuse a temperature of their own.
+          ...(this.o.effort ? {} : { temperature: 0.7 }),
+          // Thinking counts as output, so it needs room of its own.
+          max_tokens: this.o.effort ? 6000 : 1800,
           response_format: { type: "json_object" },
-          // Reasoning off: with it on, Claude Haiku 5.5 spent all 1200 tokens reasoning and returned no JSON (#3).
-          reasoning: { effort: "none" }
+          // Off by default: with it on and 1200 tokens in all, Claude Haiku 5.5 spent them all reasoning and returned no JSON (#3).
+          reasoning: { effort: this.o.effort ?? "none" }
         }),
-        signal: AbortSignal.timeout(this.o.timeoutMs ?? 20_000)
+        signal: AbortSignal.timeout(timeoutMs)
       });
     } catch {
       throw new LlmError("network");
@@ -76,5 +80,31 @@ export class OpenRouterClient implements Llm {
 /** Accepts a bare JSON object, optionally wrapped in a ```json fence. */
 export function parseJsonObject(text: string): unknown {
   const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  try { return JSON.parse(trimmed); } catch { throw new LlmError("not_json"); }
+  try { return JSON.parse(trimmed); } catch { /* maybe only a bracket is missing */ }
+  try { return JSON.parse(closeBrackets(trimmed)); } catch { throw new LlmError("not_json"); }
+}
+
+/** Adds the closing brackets that Claude Haiku 5.5 sometimes forgets, as in {"a":[{"b":1],"c":2} and {"a":[{"b":1},"c":2}. Touches nothing else. */
+function closeBrackets(text: string): string {
+  const open: string[] = [];
+  let out = "", inString = false, comma = -1;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (inString) {
+      if (c === "\\") { out += c + (text[++i] ?? ""); continue; }
+      if (c === "\"") inString = false;
+    } else if (c === "\"") inString = true;
+    else if (c === "{") open.push("}");
+    else if (c === "[") open.push("]");
+    else if (c === ",") comma = out.length;
+    // A key inside a list: the list had to end at the last comma.
+    else if (c === ":" && open.at(-1) === "]" && comma >= 0) { out = `${out.slice(0, comma)}]${out.slice(comma)}`; open.pop(); }
+    else if (c === "}" || c === "]") {
+      while (open.length && open.at(-1) !== c) out += open.pop();
+      open.pop();
+    }
+    out += c;
+  }
+  // Text cut inside a string is a truncated answer, not a forgotten bracket.
+  return inString ? text : out + open.reverse().join("");
 }

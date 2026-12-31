@@ -5,6 +5,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "evals": "tsx evals/run.ts",
     "build": "node build.mjs"
   },
   "dependencies": {

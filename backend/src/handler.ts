@@ -1,10 +1,11 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from "aws-lambda";
 import { AdminDeleteUserCommand, AdminGetUserCommand, AdminUserGlobalSignOutCommand, CognitoIdentityProviderClient, UserNotFoundException } from "@aws-sdk/client-cognito-identity-provider";
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
-import { dailyLimitFromEnv, modelDailyLimitFromEnv } from "./config.js";
+import { DRAFTS, dailyLimitFromEnv, modelDailyLimitFromEnv, ROUND_MODEL } from "./config.js";
 import { googleIdFromIdentities, type Identity, ownerKey } from "./identity.js";
 import { logEvent } from "./log.js";
 import { OpenRouterClient } from "./openrouter.js";
+import { RECIPES } from "./recipes.js";
 import { ApiError, type Deps, Service, type User } from "./service.js";
 import { DynamoUserStore } from "./store.js";
 import { deriveKey } from "./token.js";
@@ -101,11 +102,14 @@ function productionDeps(): Deps {
   const env = process.env;
   const cognito = new CognitoIdentityProviderClient({});
   let key: Promise<Buffer> | undefined;
+  const apiKey = () => parameter(env.OPENROUTER_KEY_PARAMETER);
+  const strong = new OpenRouterClient({ model: env.ROUND_MODEL ?? ROUND_MODEL, effort: "low", apiKey });
   return {
     store: new DynamoUserStore(env.TABLE_NAME ?? ""),
     dailyLimit: dailyLimitFromEnv(env.DAILY_LIMIT),
     modelDailyLimit: modelDailyLimitFromEnv(env.MODEL_DAILY_LIMIT),
-    llm: new OpenRouterClient({ model: env.OPENROUTER_MODEL ?? "", apiKey: () => parameter(env.OPENROUTER_KEY_PARAMETER) }),
+    llm: new OpenRouterClient({ model: env.OPENROUTER_MODEL ?? "", apiKey }),
+    writer: strong, chooser: strong, defender: strong, drafts: DRAFTS, recipes: RECIPES.map(r => r.text),
     // A failed load is not kept: the next request fetches the key again.
     tokenKey: () => (key ??= parameter(env.TOKEN_KEY_PARAMETER).then(deriveKey).catch((e: unknown) => { key = undefined; throw e; })),
     identity: cognitoIdentity(cognito, env.USER_POOL_ID ?? "")

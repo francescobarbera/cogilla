@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LlmError } from "../src/openrouter.js";
-import { KEY, makeService, USER } from "./helpers.js";
+import { GALILEO, KEY, makeService, SUN, USER } from "./helpers.js";
 import { seal, unseal } from "../src/token.js";
 import type { Exercise } from "../src/exercise.js";
 
@@ -70,6 +70,101 @@ describe("content check", () => {
     await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502, body: { quota: { left: 5 } } });
     expect(await store.used(USER.owner, day)).toBe(0);
     expect(await store.used(USER.owner, day, "MODEL")).toBe(3); // the network failure gave its unit back
+  });
+});
+
+describe("round check", () => {
+  it("never shows a round whose planted error is a true sentence: it is written again", async () => {
+    const { service, store, llm } = await ready();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    llm.rounds = [SUN];
+    expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", sentences: GALILEO.sentences, quota: { left: 4 } });
+    expect(await store.used(USER.owner, day, "MODEL")).toBe(5); // content check + 2 × (write + verify)
+    expect(log.mock.calls).toContainEqual([{ event: "round_rejected", attempt: 1, falseErrors: 1, triviaErrors: 0, hiddenErrors: 0 }]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("Sole");
+  });
+  it("gives up after three rejected rounds and refunds the domanda", async () => {
+    const { service, store, llm } = await ready();
+    llm.generate = SUN;
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502, code: "generation_failed", body: { quota: { left: 5 } } });
+    expect(await store.used(USER.owner, day)).toBe(0);
+    expect(llm.calls).toHaveLength(7);
+  });
+  it("writes several drafts at once and keeps the best one", async () => {
+    const { service, llm } = await ready({ drafts: 3 });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    llm.rounds = [SUN, { status: "refused" }];
+    expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", sentences: GALILEO.sentences });
+    expect(llm.calls).toHaveLength(6); // content check + 3 writings + 2 checks: a refused draft has nothing to check
+  });
+  it("lets the chooser pick one draft of each group, without the sentences it takes away", async () => {
+    const answers: unknown[] = [{ scelta: null }, { scelta: 1, togli: [4] }];
+    const seen: string[] = [];
+    const chooser = { json: async (m: { content: string }[]) => { seen.push(m[1]!.content); return answers.shift(); } };
+    const { service, llm } = await ready({ drafts: 6, chooser });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const out = await service.generate(USER, { question: QUESTION });
+    expect(out).toMatchObject({ status: "ok", sentences: GALILEO.sentences.slice(0, 4) });
+    expect(seen).toHaveLength(2);
+    expect(llm.calls).toHaveLength(7); // content check + 6 writings: the chooser replaces the checks
+  });
+  it("keeps a faultless draft whole when the chooser wants to cut a sentence the round needs", async () => {
+    const answer = { versioni: [{ id: 0, difetto: "" }], scelta: 0, togli: [2] }; // the planted sentence itself
+    const good = await ready({ chooser: { json: async () => answer } });
+    expect(await good.service.generate(USER, { question: QUESTION })).toMatchObject({ sentences: GALILEO.sentences });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const bad = await ready({ chooser: { json: async () => ({ ...answer, versioni: [{ id: 0, difetto: "frase falsa" }] }) } });
+    await expect(bad.service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502 });
+  });
+  it("writes the round again when the answer or its check is unusable", async () => {
+    const { service, llm } = await ready();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    llm.rounds = [{ status: "ok", sentences: ["a"] }];
+    expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", sentences: GALILEO.sentences });
+    expect(llm.calls).toHaveLength(4); // content check + unusable write + write + verify
+  });
+  it("drops only the bad sentences when a good round is left, and keeps the errors on the right ones", async () => {
+    const { service, llm } = await ready();
+    llm.reallyFalse = [GALILEO.sentences[1]!]; // nobody planted it
+    llm.reallyTrue = [GALILEO.sentences[2]!]; // planted, but true
+    const g = await service.generate(USER, { question: QUESTION });
+    if (g.status !== "ok") throw new Error("setup");
+    expect(g.sentences).toEqual([0, 3, 4].map(i => GALILEO.sentences[i]));
+    expect(unseal<Exercise>(KEY, "exercise", USER.sub, g.token, Date.parse("2026-11-11T10:00:00Z")).errors).toEqual([{ ...GALILEO.errors[1], sentence: 1 }]);
+    expect(llm.calls).toHaveLength(3); // no second writing
+  });
+  it("writes again when the opening is gone, and keeps the shortened round if the new one is no better", async () => {
+    const { service, llm } = await ready();
+    llm.reallyFalse = [GALILEO.sentences[0]!];
+    const other = { ...GALILEO, sentences: ["Galileo osservò Giove nel 1610.", ...GALILEO.sentences.slice(1)] };
+    llm.rounds = [GALILEO, other];
+    expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", sentences: other.sentences });
+    for (const second of [SUN, GALILEO, "not a round", { status: "refused" }]) {
+      llm.rounds = [GALILEO, second];
+      expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", sentences: GALILEO.sentences.slice(1) });
+    }
+  });
+  it("rejects a round with too little left", async () => {
+    const { service, llm } = await ready();
+    llm.reallyFalse = [0, 1, 4].map(i => GALILEO.sentences[i]!);
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502 });
+  });
+  it("shows nothing when the check itself is off-spec", async () => {
+    const { service, store, llm } = await ready();
+    llm.verify = { checks: [] };
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502, body: { quota: { left: 5 } } });
+    expect(await store.used(USER.owner, day)).toBe(0);
+  });
+  it("does not start again when too little time is left, and shortens the timeout of the last calls", async () => {
+    const { service, llm } = await ready();
+    let clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    llm.generate = SUN;
+    const json = llm.json.bind(llm);
+    llm.json = async (m, t) => { const out = await json(m, t); if (m[0]!.content.includes("che sbaglia apposta")) clock += 17_000; return out; };
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502 });
+    expect(llm.calls).toHaveLength(3);
+    expect(llm.timeouts[2]).toBe(9_000);
   });
 });
 
@@ -307,8 +402,8 @@ describe("security: one-time tokens (jti) and the model-call cap", () => {
     expect(await store.used(USER.owner, day, "MODEL")).toBe(24);
   });
   it("at the model cap, generate refunds the domanda truthfully and contest/review stay bounded", async () => {
-    const { service, store, llm, token } = await exercise({ modelDailyLimit: 3 });
-    // 2 calls used by generate (check + answer); the contest needs 2 (one per objection): one goes through, the other hits the cap
+    const { service, store, llm, token } = await exercise({ modelDailyLimit: 4 });
+    // 3 calls used by generate (check + answer + verify); the contest needs 2 (one per objection): one goes through, the other hits the cap
     const err = await service.contest(USER, { token, objections: [{ sentence: 1, text: "x" }, { sentence: 2, text: "y" }] }).catch(e => e);
     expect(err).toMatchObject({ status: 429, code: "model_limit" });
     expect(typeof err.body.token).toBe("string");
@@ -326,7 +421,7 @@ describe("security: one-time tokens (jti) and the model-call cap", () => {
     llm.fail = null;
     llm.generate = { status: "ok", sentences: ["a", "b"], errors: [], tip: "t" };
     await service.generate(USER, { question: QUESTION }).catch(() => {});
-    expect(await store.used(USER.owner, day, "MODEL")).toBe(2);
+    expect(await store.used(USER.owner, day, "MODEL")).toBe(4); // content check + three unusable writings
   });
   it("Contesta makes one model call per objection, each carrying only its own truth", async () => {
     const { service, token, llm } = await exercise();

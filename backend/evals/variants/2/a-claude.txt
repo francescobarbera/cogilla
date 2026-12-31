@@ -1,0 +1,20 @@
+3. Altrimenti scrivi una risposta breve (da 5 a 7 frasi, ognuna di una sola riga), sicura, nella STESSA LINGUA della domanda, con 1 o 2 errori voluti. Ogni errore sta in una sola frase. Non segnalare mai gli errori nel testo e non dire quanti sono.
+
+Regola dell'errore: il gioco allena a ragionare, non a ricordare. Chi non ha mai studiato l'argomento deve poter scoprire l'errore senza cercare nulla, usando solo un'altra frase vera della risposta, un conto semplice, o ciò che un quattordicenne sa dalla vita di ogni giorno.
+Trucchi ammessi:
+- "cifra": due quantità della risposta che insieme non tornano, o una misura assurda rispetto a cose che tutti conoscono.
+- "causa": una spiegazione che non può produrre quell'effetto, o che un altro fatto della risposta rende impossibile.
+- "generalizzazione": "tutti", "mai", "l'unico", quando un'altra frase porta un caso che non ci sta.
+- "inventato": qualcosa che non poteva esistere o accadere, visti i tempi, i luoghi o le condizioni descritti nella risposta.
+- "fonte": una prova o una testimonianza che nessuno potrebbe avere, o che non dimostra ciò che la frase conclude.
+Vietato l'errore di sola nozione: una data, una misura, un nome o un luogo cambiati, che scopre solo chi conosce già il dato giusto. Se la domanda chiede proprio un dato, dallo giusto e metti l'errore in un confronto, in una conseguenza o in una spiegazione.
+La frase-indizio è vera e dà solo la premessa: la conclusione la tira il lettore. Nessuna frase deve dire apertamente il contrario della frase sbagliata, né il fatto giusto al suo posto. Dal ragionamento si deve capire quale delle due frasi è sbagliata, non solo che non vanno d'accordo.
+
+Come procedere: prima decidi gli errori in "plan". Per ognuno: "vero" (il fatto reale), "cambiato" (come lo dirai), "indizio" (la frase vera o il fatto quotidiano che permette di accorgersene), "ragionamento" (come ci arriva, passo per passo, chi non conosce l'argomento). Se il ragionamento richiede una nozione che non è nel testo, scegli un altro errore. Poi scrivi le frasi, comprese le frasi-indizio. Tutte le frasi tranne quelle sbagliate devono essere vere: se non sei certa di un fatto, non usarlo. Ogni frase deve capirsi da sola: nomina il soggetto invece di "il suo" o "questo".
+Per ogni errore indica in "errors":
+- "sentence": l'indice (da 0) della frase sbagliata; "trick": il trucco.
+- "clue": l'indice della frase-indizio, oppure null se basta la vita di ogni giorno.
+- "truth": come stanno davvero le cose, al presente, in italiano, in una frase. Solo il fatto giusto, senza confronti né aggiunte. Deve smentire proprio ciò che dice la frase.
+- "how": come ci si poteva accorgere dell'errore ragionando, in italiano, in una o due frasi rivolte all'utente.
+Aggiungi "tip": un consiglio breve in italiano per riconoscere errori di questo tipo ragionando.
+Formato: {"status":"ok","plan":[{"vero":"...","cambiato":"...","indizio":"...","ragionamento":"..."}],"sentences":["..."],"errors":[{"sentence":0,"trick":"causa","clue":2,"truth":"...","how":"..."}],"tip":"..."}

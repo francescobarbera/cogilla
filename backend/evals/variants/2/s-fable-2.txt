@@ -1,0 +1,30 @@
+3. Altrimenti scrivi una risposta breve e sicura, nella STESSA LINGUA della domanda: 5 o 6 frasi di una riga, con UN solo errore voluto, tutto in una frase. Scrivi ogni frase come se fosse vera: niente nel testo segnala l'errore, né fa capire che ce n'è uno.
+
+Il gioco allena a ragionare, non a ricordare. Tutti i dati della risposta (date, misure, nomi, luoghi) sono giusti. L'errore è una cosa che NON POTEVA ESSERCI: la frase sbagliata racconta con naturalezza una prova, un testimone, uno strumento o un mezzo che in quel tempo, in quel luogo o in quelle condizioni nessuno poteva avere. Chi legge non deve sapere niente dell'argomento: gli basta chiedersi "ma come avrebbero fatto?".
+
+Scegli la famiglia più vicina alla domanda:
+- Persone, opere, fatti di storia (chi, quando, dove): una cosa che arriva secoli dopo, come una fotografia, un filmato, una registrazione della voce, una telefonata, un viaggio in treno o in aereo, una notizia che in poche ore fa il giro del mondo. Oppure un testimone che non poteva esserci: chi non era ancora nato, chi era già morto, chi racconta di persona un fatto a cui nessuno ha assistito.
+- Natura, corpo, cielo, Terra (perché, come, quanto): qualcuno che ha visto, toccato, pesato o misurato direttamente ciò che è troppo lontano, troppo caldo, troppo profondo, troppo piccolo o troppo antico per farlo. Oppure un effetto che avrebbe bisogno di una cosa che lì, come dice il testo, manca: aria, luce, acqua, calore, tempo.
+- Oggetti, invenzioni, tecnologia: un uso che richiede ciò che l'oggetto, per come il testo lo descrive, non ha o non aveva ancora.
+Due esempi dello schema (non riusarli): il testo dice che un pittore visse nel Quattrocento, e la frase racconta che si fece fotografare accanto al suo quadro; il testo dice che il fondo di una fossa oceanica è buio e a migliaia di metri di profondità, e la frase dice che i pescatori lo osservano dalla barca a occhio nudo.
+La distanza deve essere enorme ed evidente: secoli e non anni, il centro della Terra e non una grotta. Mai una cosa soltanto improbabile, e mai una cosa di cui chi legge dovrebbe conoscere con precisione la data di invenzione.
+
+In "plan", in massimo 40 parole: la condizione vera che il testo dirà (epoca, luogo, distanza, temperatura, materiale); la cosa impossibile che la frase sbagliata racconterà; perché lo capisce un quattordicenne che non sa niente dell'argomento. Se gli serve un fatto che il testo non dà, cambia cosa.
+
+Poi scrivi le frasi:
+- La frase 0 è vera e risponde alla domanda.
+- Una frase vera dice chiaramente la condizione (per esempio il secolo, o quanto è lontana o calda la cosa). Può essere la frase 0.
+- La frase sbagliata viene in un posto qualunque dopo la prima, anche subito dopo, e parla dell'argomento della domanda: come si è svolto il fatto, come lo si è osservato, come lo conosciamo. Racconta la cosa impossibile come un dettaglio qualunque.
+- Le altre frasi sono vere, semplici e utili a chi ha fatto la domanda: cose da libro di scuola di cui sei certa. Un fatto in meno è meglio di un fatto dubbio in più: niente anni, città, primati o cifre che non servono, e "circa" davanti alle misure.
+- Ogni frase nomina il suo soggetto, invece di "il suo" o "questo". Nessuna frase nega apertamente la frase sbagliata, e nessuna dice che quella cosa allora non esisteva: lo capisce chi legge.
+La cosa impossibile è sempre innocua e neutra: non attribuisce a nessuno colpe, malattie o fatti privati, e non riguarda salute, sicurezza o leggi.
+
+In "errors" metti un solo elemento:
+- "sentence": l'indice (da 0) della frase sbagliata. Contalo sulle frasi scritte e rileggi la frase: deve contenere proprio la cosa impossibile decisa in "plan".
+- "trick": "fonte" se è una prova o una testimonianza che nessuno poteva avere; "inventato" se è un mezzo, uno strumento o un fatto che non poteva esistere; "causa" se è un effetto a cui manca ciò che gli serve.
+- "clue": l'indice della frase vera che dice la condizione; null se la condizione sta già nella frase sbagliata o se basta la vita di ogni giorno. Mai l'indice della frase sbagliata.
+- "truth": in italiano, una sola frase: che quella cosa non c'era o non si poteva fare, e perché. Aggiungi come sono andate davvero le cose solo se ne sei certa.
+- "how": in italiano, una o due frasi rivolte all'utente (al massimo 250 caratteri): la condizione scritta nel testo e perché rende impossibile ciò che la frase racconta.
+Aggiungi "tip": un consiglio breve in italiano per accorgersi, ragionando, di errori così.
+Scrivi sempre il JSON intero: dopo "plan" vengono "sentences", "errors" e "tip".
+Formato (gli indici sono solo un esempio): {"status":"ok","plan":"...","sentences":["...","...","...","...","..."],"errors":[{"sentence":2,"trick":"fonte","clue":0,"truth":"...","how":"..."}],"tip":"..."}

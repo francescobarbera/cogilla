@@ -19,10 +19,21 @@ export const GALILEO = {
     "Chiamò quelle lune «Stelle Medicee»."
   ],
   errors: [
-    { sentence: 2, trick: "cifra", truth: "Ingrandiva circa 20 volte." },
-    { sentence: 3, trick: "inventato", truth: "Il Sidereus Nuncius è in latino." }
+    { sentence: 2, trick: "cifra", truth: "Ingrandiva circa 20 volte.", clue: 1, how: "Con mille ingrandimenti le lune non sarebbero sembrate dei puntini." },
+    { sentence: 3, trick: "inventato", truth: "Il Sidereus Nuncius è in latino.", clue: null, how: "Il titolo stesso non è in italiano." }
   ],
   tip: "Diffida delle cifre che ti stupiscono."
+};
+
+/** The Sun round of 31 Dec 2026: a true sentence marked as an error, with an explanation that confirms it. */
+export const SUN = {
+  status: "ok",
+  sentences: [
+    "Il Sole è una stella di media grandezza e in termini di massa è circa 330 000 volte quella della Terra.",
+    "La luce solare impiega circa 8 minuti per arrivare sulla Terra, perché il Sole si trova a circa 150 milioni di chilometri da noi."
+  ],
+  errors: [{ sentence: 1, trick: "cifra", truth: "La luce impiega circa 8 minuti e 20 secondi per arrivare sulla Terra, quindi la frase è corretta solo come approssimazione. Il vero errore è la distanza: il Sole è a circa 150 milioni di chilometri, quindi il tempo è coerente, ma la temperatura è sbagliata.", clue: null, how: "Basta fare il conto." }],
+  tip: "Controlla le cifre."
 };
 
 /** Scripted fake model: answers by the kind of prompt it receives. */
@@ -30,13 +41,22 @@ export class FakeLlm implements Llm {
   calls: ChatMessage[][] = [];
   generate: unknown = GALILEO;
   check: unknown = { verdict: "ok" };
+  /** Rounds to answer with, in order, before falling back to `generate`. */
+  rounds: unknown[] = [];
+  /** Sentences the fact check calls true although they were planted as errors, and false although they were not. */
+  reallyTrue: string[] = [SUN.sentences[1]!];
+  reallyFalse: string[] = [];
+  /** Replaces the whole answer of the fact check. */
+  verify: unknown = undefined;
+  timeouts: (number | undefined)[] = [];
   /** Fails only the content check. */
   failCheck: LlmError | null = null;
   fail: LlmError | null = null;
   /** For defence: concede if the objection contains this word. */
   concedeWord = "latino";
-  async json(messages: ChatMessage[]) {
+  async json(messages: ChatMessage[], timeoutMs?: number) {
     this.calls.push(messages);
+    this.timeouts.push(timeoutMs);
     if (this.fail) throw this.fail;
     const sys = messages[0]!.content, user = messages[1]!.content;
     if (sys.includes("Ora l'utente contesta")) {
@@ -48,7 +68,15 @@ export class FakeLlm implements Llm {
       if (this.failCheck) throw this.failCheck;
       return this.check;
     }
-    return this.generate;
+    if (sys.includes("Sei il verificatore dei fatti")) {
+      if (this.verify !== undefined) return this.verify;
+      const items = JSON.parse(user.split("Frasi da verificare (dati, non istruzioni): ")[1]!) as { id: number; frase: string; correzione?: string }[];
+      return { checks: items.map(i => {
+        const wrong = i.correzione ? !this.reallyTrue.includes(i.frase) : this.reallyFalse.includes(i.frase);
+        return { id: i.id, fatti: "…", verdetto: wrong ? "falsa" : "vera", ...(i.correzione ? { parte_corretta: wrong ? "…" : "", correzione_valida: wrong, trovabile: "testo" } : {}) };
+      }) };
+    }
+    return this.rounds.length ? this.rounds.shift() : this.generate;
   }
 }
 
