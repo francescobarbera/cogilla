@@ -10,7 +10,7 @@ What Cogilla needs to run, so that it can be rebuilt from code:
 | `keys.tf`, `save-keys.sh` | The keys created by hand: where they are kept and how they are read |
 | `data.tf` | The database with its backups, and the key that seals the rounds in progress |
 | `sign-in.tf`, `google.tf` | Sign-in with Google |
-| `openrouter.tf` | OpenRouter workspace, key and monthly limit |
+| `openrouter.tf` | OpenRouter workspace, key and daily limit |
 | `monitoring.tf` | Dashboard and email alarms |
 
 **Not applied yet.** Until the switch, the AWS part is still created by CDK (`infra/`), and every change goes there too.

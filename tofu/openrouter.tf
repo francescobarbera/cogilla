@@ -8,8 +8,8 @@ resource "openrouter_workspace" "cogilla" {
 resource "openrouter_api_key" "cogilla" {
   name         = "Cogilla"
   workspace_id = openrouter_workspace.cogilla.id
-  limit        = var.openrouter_monthly_usd
-  limit_reset  = "monthly"
+  limit        = var.openrouter_daily_usd
+  limit_reset  = "daily"
 
   # When the key is replaced, the old one works until the server has the new one.
   lifecycle {

@@ -73,7 +73,7 @@ Its `RoleArn` output goes in the repository's Actions secret `AWS_DEPLOY_ROLE_AR
 
 | What | Where |
 |---|---|
-| OpenRouter API key | Secrets Manager secret `cogilla/openrouter` (plain string), created by hand. Set the monthly spend limit on the key in OpenRouter. |
+| OpenRouter API key | Secrets Manager secret `cogilla/openrouter` (plain string), created by hand. Set the daily spend limit on the key in OpenRouter. |
 | Google OAuth client secret | Secrets Manager secret `cogilla/google-oauth`, JSON field `clientSecret`, created by hand |
 | Google OAuth client id, model id, Cognito domain prefix, contact email | CDK context: `-c googleClientId=… -c openrouterModel=… -c cognitoDomainPrefix=… -c contactEmail=…` |
 | Target AWS account | CDK context `-c account=<account id>`. Pass it on every deploy: CDK then stops if the active credentials belong to another account. |
