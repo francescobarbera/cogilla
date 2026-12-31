@@ -129,6 +129,8 @@ function report(label: string, rounds: Round[]) {
 }
 
 /* ---------- run ---------- */
+const keyCheck = await fetch("https://openrouter.ai/api/v1/key", { headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(20_000) });
+if (!keyCheck.ok) { say(`OpenRouter refuses the key (HTTP ${keyCheck.status}): nothing was run.`); process.exit(1); }
 say(`Model ${model}, judge ${judgeModel}, cap $${maxUsd}`);
 const real = new OpenRouterClient({ model, apiKey: async () => apiKey, fetchFn: paidFetch("check cases") });
 const cases = await pool(Array.from({ length: Number(opt.repeat) }, () => CHECK_CASES).flat(), async c => {
@@ -138,11 +140,14 @@ const cases = await pool(Array.from({ length: Number(opt.repeat) }, () => CHECK_
     return { ...c, passed: !f.falseErrors && !f.hiddenErrors, raw };
   } catch { return { ...c, passed: false, broken: true, raw }; }
 });
-const goodCases = cases.filter(c => c.good), badCases = cases.filter(c => !c.good);
+// A call that failed says nothing about the check: it is counted apart, never as a rejected round.
+const answered = cases.filter(c => !("broken" in c));
+const goodCases = answered.filter(c => c.good), badCases = answered.filter(c => !c.good);
 say("\nround check alone, on hand-written rounds");
 say(`  bad rounds rejected      ${pct(badCases.filter(c => !c.passed).length, badCases.length)}`);
 say(`  good rounds let through  ${pct(goodCases.filter(c => c.passed).length, goodCases.length)}`);
-for (const c of cases.filter(x => x.passed !== x.good)) say(`   ✗ ${c.name}: ${"broken" in c ? "answer not readable" : c.good ? "rejected" : "let through"}`);
+say(`  no usable answer         ${pct(cases.length - answered.length, cases.length)}`);
+for (const c of answered.filter(x => x.passed !== x.good)) say(`   ✗ ${c.name}: ${c.good ? "rejected" : "let through"}`);
 
 const questions = QUESTIONS.slice(0, Number(opt.questions));
 const results: Record<string, unknown> = { model, judgeModel, cases };
