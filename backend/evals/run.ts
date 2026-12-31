@@ -5,6 +5,7 @@
  *   --arms <which models write and check: base, think, check, both>  --quick (no vague objections)
  *   --drafts <rounds written at once, to keep the best>
  *   --mix <folder of .txt files: one more version whose drafts take turns with all of them>
+ *   --writer, --chooser <model:effort, for --mix: who writes the drafts, and who picks the best instead of checking each>
  *   --via claude (the Claude plan signed in on this computer, no OpenRouter and no key; dollars are then what it would have cost)  --parallel <rounds at once>
  *   --repeat <times for the hand-written rounds>  --max-usd <cap>
  */
@@ -26,7 +27,7 @@ import { QUESTIONS, TUNED } from "./questions.js";
 
 const { values: opt } = parseArgs({ options: {
   baseline: { type: "string" }, arms: { type: "string", default: "base" }, quick: { type: "boolean", default: false },
-  from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, mix: { type: "string" }, questions: { type: "string", default: "1000" }, final: { type: "boolean", default: false },
+  from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, mix: { type: "string" }, writer: { type: "string" }, chooser: { type: "string" }, questions: { type: "string", default: "1000" }, final: { type: "boolean", default: false },
   drafts: { type: "string", default: "1" }, via: { type: "string", default: "openrouter" }, parallel: { type: "string", default: "8" }, repeat: { type: "string", default: "2" }, "max-usd": { type: "string", default: "2" }
 } });
 const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
@@ -67,15 +68,17 @@ async function pool<T, R>(items: T[], work: (item: T) => Promise<R>, size = Numb
 const judge = makeJudge(paidFetch("judge"), apiKey, judgeModel);
 
 /* ---------- rounds through a version of the app ---------- */
+interface Recipe { name: string; text: string }
 type AnyService = typeof import("../src/service.js").Service;
+interface Written { sentences: string[]; errors: PlantedError[]; recipe?: string }
 interface Round {
-  question: string; status: string; ms: number; written: { sentences: string[]; errors: PlantedError[] }[];
+  question: string; status: string; ms: number; written: Written[];
   /** Everything the model answered before the round was shown: tells why one failed. */
   raw?: unknown[];
   sentences?: string[]; errors?: PlantedError[]; tip?: string; judged?: Judgement | null;
   concededWhenRight?: boolean; concededWhenVague?: boolean; rightReply?: string; vagueReply?: string;
 }
-async function playRounds(label: string, src: string, questions: string[], models: Partial<Record<"writer" | "checker", Pick<OpenRouterOptions, "model" | "effort">>> = {}, writeRound = WRITE_ROUND, recipes?: string[]): Promise<Round[]> {
+async function playRounds(label: string, src: string, questions: string[], models: Partial<Record<"writer" | "checker" | "chooser", Pick<OpenRouterOptions, "model" | "effort">>> = {}, writeRound = WRITE_ROUND, recipes?: Recipe[]): Promise<Round[]> {
   const { Service } = await import(pathToFileURL(path.join(src, "service.ts")).href) as { Service: AnyService };
   const key = randomBytes(32);
   return pool(questions, async question => {
@@ -86,12 +89,12 @@ async function playRounds(label: string, src: string, questions: string[], model
     const recorded = (client: OpenRouterClient) => ({ json: async (messages: ChatMessage[], timeoutMs?: number) => {
       const asked = messages.map(m => ({ ...m, content: m.content.replace(WRITE_ROUND, () => writeRound) }));
       const out = await client.json(asked, timeoutMs).catch((e: { code?: string }) => { answers.push({ failed: e.code }); throw e; }) as { status?: string; sentences?: string[]; errors?: PlantedError[] };
-      if (out?.status === "ok" && out.sentences && out.errors) all.push({ sentences: out.sentences, errors: out.errors });
+      if (out?.status === "ok" && out.sentences && out.errors) all.push({ sentences: out.sentences, errors: out.errors, recipe: recipes?.find(r => messages[0]!.content.includes(r.text))?.name });
       answers.push(out);
       return out;
     } });
     const other = (o?: Pick<OpenRouterOptions, "model" | "effort">) => o && recorded(new OpenRouterClient({ ...o, apiKey: async () => apiKey, fetchFn: paidFetch(label) }));
-    const player = () => new Service({ store: new MemoryUserStore(), llm: recorded(real), writer: other(models.writer), checker: other(models.checker), tokenKey: async () => key, dailyLimit: 20, drafts: Number(opt.drafts), recipes, modelDailyLimit: 1000, identity: {} as never });
+    const player = () => new Service({ store: new MemoryUserStore(), llm: recorded(real), writer: other(models.writer), checker: other(models.checker), chooser: other(models.chooser), tokenKey: async () => key, dailyLimit: 20, drafts: Number(opt.drafts), recipes: recipes?.map(r => r.text), modelDailyLimit: 1000, identity: {} as never });
     const service = player();
     await service.consent(user, { accepted: true });
     const started = performance.now();
@@ -164,6 +167,8 @@ for (const c of answered.filter(x => x.passed !== x.good)) say(`   ✗ ${c.name}
 
 const from = Number(opt.from), questions = (opt.final ? FINAL_QUESTIONS : QUESTIONS).filter((_, i) => i >= from && (i - from) % Number(opt.step) === 0).slice(0, Number(opt.questions));
 const results: Record<string, unknown> = { model, judgeModel, cases };
+/** "claude-sonnet-5.6:low", or nothing for the model of the game. */
+const as = (name?: string) => { if (!name) return undefined; const [m, effort] = name.split(":"); return { model: `anthropic/${m}`, ...(effort ? { effort: effort as "low" | "medium" | "high" } : {}) }; };
 type Models = Parameters<typeof playRounds>[3];
 const small = { model, effort: "low" as const }, strong = { model: strongModel, effort: "low" as const };
 const ARMS: Record<string, Models> = {
@@ -171,10 +176,10 @@ const ARMS: Record<string, Models> = {
 };
 const src = path.join(here, "../src");
 const texts = (folder: string) => readdirSync(folder).filter(f => f.endsWith(".txt")).sort().map(f => ({ name: f.slice(0, -4), text: readFileSync(path.join(folder, f), "utf8").trim() }));
-const versions: { label: string; src: string; models?: Models; writeRound?: string; recipes?: string[] }[] = [
+const versions: { label: string; src: string; models?: Models; writeRound?: string; recipes?: Recipe[] }[] = [
   ...(opt.baseline ? [{ label: "before", src: path.resolve(opt.baseline) }] : []),
   ...opt.arms.split(",").filter(Boolean).map(arm => { if (!(arm in ARMS)) throw new Error(`unknown arm ${arm}`); return { label: `now, ${arm}`, src, models: ARMS[arm] }; }),
-  ...(opt.mix ? [{ label: `mix of ${path.basename(opt.mix)}`, src, recipes: texts(opt.mix).map(t => t.text) }] : []),
+  ...(opt.mix ? [{ label: `mix of ${path.basename(opt.mix)}`, src, recipes: texts(opt.mix), models: { writer: as(opt.writer), chooser: as(opt.chooser) } }] : []),
   ...(opt.variants ? texts(opt.variants).map(t => ({ label: `variant ${t.name}`, src, writeRound: t.text })) : [])
 ];
 const played: Round[][] = [];

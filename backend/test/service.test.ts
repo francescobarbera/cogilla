@@ -97,6 +97,17 @@ describe("round check", () => {
     expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", sentences: GALILEO.sentences });
     expect(llm.calls).toHaveLength(6); // content check + 3 writings + 2 checks: a refused draft has nothing to check
   });
+  it("lets the chooser pick one draft of each group, without the sentences it takes away", async () => {
+    const answers: unknown[] = [{ scelta: null }, { scelta: 1, togli: [4] }];
+    const seen: string[] = [];
+    const chooser = { json: async (m: { content: string }[]) => { seen.push(m[1]!.content); return answers.shift(); } };
+    const { service, llm } = await ready({ drafts: 6, chooser });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const out = await service.generate(USER, { question: QUESTION });
+    expect(out).toMatchObject({ status: "ok", sentences: GALILEO.sentences.slice(0, 4) });
+    expect(seen).toHaveLength(2);
+    expect(llm.calls).toHaveLength(7); // content check + 6 writings: the chooser replaces the checks
+  });
   it("writes the round again when the answer or its check is unusable", async () => {
     const { service, llm } = await ready();
     vi.spyOn(console, "error").mockImplementation(() => {});

@@ -1,11 +1,11 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { GENERATE_BUDGET_MS, MAX_ATTEMPTS, MAX_OBJECTION_CHARS, MAX_QUESTION_CHARS, MODEL_TIMEOUT_MS, RETRY_MIN_MS, ROUND_ATTEMPTS, TOKEN_TTL_SECONDS } from "./config.js";
+import { CHOICE_SIZE, GENERATE_BUDGET_MS, MAX_ATTEMPTS, MAX_OBJECTION_CHARS, MAX_QUESTION_CHARS, MODEL_TIMEOUT_MS, RETRY_MIN_MS, ROUND_ATTEMPTS, TOKEN_TTL_SECONDS } from "./config.js";
 import { nextRomeMidnight, romeDay } from "./day.js";
 import { type Exercise, isLocked, score, type ReviewResult } from "./exercise.js";
 import type { Identity } from "./identity.js";
 import { logEvent, logUsage } from "./log.js";
 import { type ChatMessage, type Llm, LlmError } from "./openrouter.js";
-import { checkMessages, type DefenceItem, type DefenceReply, defenceMessages, type Generated, generateMessages, parseCheck, parseDefence, parseGenerated, parseTip, parseVerify, tipMessages, verifyMessages } from "./prompts.js";
+import { checkMessages, chooseMessages, type DefenceItem, type DefenceReply, defenceMessages, type Generated, generateMessages, parseCheck, parseChoice, parseDefence, parseGenerated, parseTip, parseVerify, tipMessages, verifyMessages } from "./prompts.js";
 import { buildProgress, type Progress, roundResult, type WeekSummary, weekStart, weekSummary } from "./progress.js";
 import type { UserStore } from "./store.js";
 import { seal, unseal } from "./token.js";
@@ -25,6 +25,8 @@ export interface Deps {
   modelDailyLimit: number;
   /** How many rounds are written at the same time, to keep the best one. 1 when missing. */
   drafts?: number;
+  /** A stronger model that picks the best of every CHOICE_SIZE drafts, or none; it replaces the check of each draft. */
+  chooser?: Llm;
   /** Ways of writing a round, each with its own kinds of error. Every draft takes another one, so rounds are not all alike. */
   recipes?: string[];
   identity: Identity;
@@ -138,6 +140,18 @@ export class Service {
     return round && { round: { ...written, ...round }, rank: lostOpening ? 2 : trimmed ? 1 : 0 };
   }
 
+  /** Splits the drafts in groups and lets the chooser pick one from each, at the same time. */
+  private chosen(u: User, question: string, written: (Generated | null)[], timeout: () => number): Promise<Draft | null>[] {
+    const usable = written.flatMap(w => (w?.status === "ok" ? [w] : []));
+    return Array.from({ length: Math.ceil(usable.length / CHOICE_SIZE) }, async (_, g) => {
+      const group = usable.slice(g * CHOICE_SIZE, (g + 1) * CHOICE_SIZE);
+      const pick = await this.callModel(u, chooseMessages(question, group), timeout(), this.d.chooser).then(raw => parseChoice(raw, group)).catch(orNull);
+      if (!pick) { logUsage("round_rejected", { drafts: group.length }); return null; }
+      const { index, sentences, errors } = pick;
+      return { round: { ...group[index]!, sentences, errors }, rank: sentences.length < group[index]!.sentences.length ? 1 : 0 };
+    });
+  }
+
   /**
    * Writes some drafts at the same time and keeps the best one that passed its check; the content check of the question
    * runs beside the first ones, so it adds no wait. If none is good enough they are written again (ROUND_ATTEMPTS in all,
@@ -167,12 +181,12 @@ export class Service {
       }
       if (most("rephrase") && !spare) return { status: "rephrase" };
 
-      const checks = await Promise.allSettled(written.map(w => this.draft(u, w, attempt, timeout)));
+      const checks = await Promise.allSettled(this.d.chooser ? this.chosen(u, question, written, timeout) : written.map(w => this.draft(u, w, attempt, timeout)));
       const drafts = checks.flatMap(c => (c.status === "fulfilled" && c.value ? [c.value] : []));
       for (const d of drafts) if (!spare || d.rank < spare.rank) spare = d;
       if (spare && spare.rank < 2) return spare.round;
       const broken = checks.flatMap(c => (c.status === "rejected" ? [c.reason as unknown] : []));
-      if (attempt >= ROUND_ATTEMPTS || left() < RETRY_MIN_MS || broken.length === checks.length) {
+      if (attempt >= ROUND_ATTEMPTS || left() < RETRY_MIN_MS || (checks.length && broken.length === checks.length)) {
         if (spare) return spare.round;
         throw broken.find(isModelLimit) ?? broken[0] ?? new LlmError("invalid_round");
       }

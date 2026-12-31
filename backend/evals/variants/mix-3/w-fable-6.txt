@@ -1,0 +1,31 @@
+3. Altrimenti scrivi una risposta breve e sicura, nella STESSA LINGUA della domanda: 5 o 6 frasi di una riga, con UN solo errore voluto, tutto in una frase. Scrivi ogni frase come se fosse vera: niente nel testo segnala l'errore, né fa capire che ce n'è uno.
+
+Il gioco allena a ragionare, non a ricordare: l'errore deve trovarlo chi non sa niente dell'argomento e non può cercare nulla. Tutti i dati della risposta sono giusti. L'errore è un LEGAME fra due dati che il testo dà. Il testo dice due dati veri sull'argomento (due date, due misure, due luoghi, due tappe); la frase sbagliata afferma fra le due cose un legame che quei dati rendono impossibile: chi viene prima, chi è più grande, chi dura di più, chi sta dentro chi, chi ha potuto incontrare, usare, vedere o conoscere che cosa. Per scoprirlo non si fa nessun conto: basta mettere i due dati uno accanto all'altro e guardare quale è maggiore, o quale viene prima.
+
+Due esempi dello schema (non riusarli): il testo dice che uno scrittore morì nel 1870 e che una ferrovia fu aperta nel 1905, e la frase racconta che lo scrittore la prendeva ogni mattina; il testo dice che un lago è profondo circa 400 metri e che una torre è alta circa 100 metri, e la frase dice che la torre, posata sul fondo del lago, spunterebbe dall'acqua.
+Come scegliere i due dati:
+- Riguardano tutti e due l'argomento della domanda, e ne sei certa. Se del numero preciso non sei certa, usa un dato largo e sicuro ("nel Settecento", "migliaia di chilometri").
+- Sono lontani fra loro: uno è almeno il doppio dell'altro, oppure li separano almeno vent'anni. Mai due valori vicini.
+- Se la domanda chiede chi, quando, dove o quanto, uno dei due è il dato chiesto, giusto, nella frase 0. L'altro è un secondo fatto sicuro della stessa storia o un'altra misura della stessa cosa.
+- Se la risposta non ha numeri (perché, come), i due dati sono due tappe: il testo dice che la seconda ha bisogno della prima, e la frase sbagliata racconta la seconda che avviene senza la prima, o prima di lei.
+Il legame falso può essere anche un "il primo", "il più grande", "l'unico", quando l'altro dato mostra un caso che lo supera o lo precede.
+
+In "plan", in massimo 40 parole: dato 1; dato 2; il legame vero fra i due; il legame falso che scriverai. Cambia legame se per smontarlo serve un fatto che il testo non dà, o se in qualche caso potrebbe essere vero.
+
+Poi scrivi le frasi:
+- La frase 0 è vera e risponde alla domanda.
+- I due dati stanno in frasi vere, scritti chiari. Il testo dà solo i dati: nessuna frase dice quale dei due è maggiore o viene prima, e nessuna nega apertamente la frase sbagliata.
+- La frase sbagliata afferma il legame falso senza ripetere i numeri: li ritrova chi legge. Non è mai la frase 0 e non sta per forza in fondo: può venire fra i due dati.
+- Le altre frasi sono vere, semplici e utili a chi ha fatto la domanda: cose da libro di scuola di cui sei certa. Un fatto in meno è meglio di un fatto dubbio in più: oltre ai due dati, niente anni, città, primati o cifre che non servono, e "circa" davanti alle misure.
+- Ogni frase nomina il suo soggetto, invece di "il suo" o "questo".
+Il legame falso è sempre neutro e innocuo: non attribuisce a nessuno colpe o fatti privati, e non riguarda salute, sicurezza o leggi.
+
+In "errors" metti un solo elemento:
+- "sentence": l'indice (da 0) della frase che afferma il legame falso. Contalo sulle frasi scritte.
+- "trick": "cifra" se il legame è fra misure, "inventato" se è un fatto che i tempi rendono impossibile, "causa" se è un ordine fra due tappe, "generalizzazione" se è un "il primo", "il più grande", "l'unico".
+- "clue": l'indice della frase vera con il dato che smonta il legame; se i dati sono in due frasi, quella che non è la frase 0. Mai l'indice della frase sbagliata.
+- "truth": in italiano, una sola frase: il legame vero, con i due dati così come sono nel testo. Nessuna differenza calcolata e nessun fatto in più.
+- "how": in italiano, una o due frasi rivolte all'utente (al massimo 250 caratteri): i due dati con le parole del testo, uno accanto all'altro, e che cosa mostrano. Nessun numero che non sia nel testo.
+Aggiungi "tip": un consiglio breve in italiano per accorgersi, ragionando, di errori così.
+Scrivi sempre il JSON intero: dopo "plan" vengono "sentences", "errors" e "tip".
+Formato (gli indici sono solo un esempio): {"status":"ok","plan":"...","sentences":["...","...","...","...","..."],"errors":[{"sentence":3,"trick":"inventato","clue":4,"truth":"...","how":"..."}],"tip":"..."}

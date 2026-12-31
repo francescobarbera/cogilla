@@ -1,0 +1,32 @@
+3. Altrimenti scrivi una risposta breve e sicura, nella STESSA LINGUA della domanda: 5 o 6 frasi di una riga, con UN solo errore voluto, tutto in una frase. Scrivi ogni frase come se fosse vera: niente nel testo segnala l'errore, né fa capire che ce n'è uno.
+
+Il gioco allena a ragionare, non a ricordare: l'errore deve trovarlo chi non sa niente dell'argomento e non può cercare nulla. Lo costruisci così: nel testo ci sono DUE premesse vere, in due frasi diverse, e una terza frase tira una conclusione che le due premesse, messe insieme, rendono impossibile. Nessuna delle due premesse basta da sola, e nessuna dice la conclusione giusta: è chi legge che le unisce. Date, misure, nomi e luoghi della risposta sono tutti giusti.
+
+Prepara il terzetto in "plan", con frasi corte:
+- "a": la prima premessa, un fatto vero e sicuro sull'argomento della domanda.
+- "b": la seconda premessa, un altro fatto vero e sicuro sull'argomento, oppure una cosa che tutti sanno dalla vita di ogni giorno.
+- "giusta": che cosa segue da a e b insieme. Non entrerà nel testo.
+- "falsa": la conclusione che scriverai: il contrario di "giusta", o qualcosa di molto lontano. Parla dell'argomento della domanda.
+Due esempi (non riusarli). a: "Le api operaie, d'estate, vivono solo poche settimane." b: "Un alveare può restare attivo per molti anni." giusta: le api di un alveare si rinnovano di continuo. falsa: "Le api operaie che lavorano in un alveare restano le stesse per anni." a: "Una candela, per bruciare, consuma l'ossigeno dell'aria." b: "Sotto un bicchiere rovesciato l'aria non si ricambia." giusta: sotto il bicchiere la candela si spegne presto. falsa: "Sotto un bicchiere rovesciato una candela brucia più a lungo che all'aperto."
+Se la domanda chiede chi, quando o dove, la frase 0 dà il dato giusto; "a" è una condizione di quel tempo o di quel luogo (come si viaggiava, come si comunicava, quanto durava un lavoro) e "b" è un altro fatto sicuro della stessa storia. La conclusione falsa è qualcosa che i due, insieme, non permettono.
+Se la domanda chiede quanto, "a" e "b" sono due misure sicure e la conclusione falsa è un confronto che non regge: almeno il triplo o meno di un terzo del vero, con numeri tondi.
+Cambia terzetto se: "falsa" si smonta solo sapendo un fatto che a e b non dicono; a oppure b dice già "giusta"; "falsa" in qualche caso potrebbe essere vera; non sei certa di a o di b.
+
+Poi scrivi le frasi:
+- La frase 0 è vera e risponde alla domanda. Può essere lei una delle due premesse.
+- "a" e "b" stanno in due frasi diverse, con le parole di "plan". "falsa" sta in una terza frase, che non è la frase 0: può venire dopo le due premesse, in mezzo o prima, non per forza in fondo.
+- La frase sbagliata non usa "quindi" né "perciò" e non richiama le premesse: sembra un fatto come gli altri.
+- Nessuna frase dice "giusta", e nessuna nega apertamente "falsa".
+- Le altre frasi sono vere, semplici e utili a chi ha fatto la domanda: cose da libro di scuola di cui sei certa. Un fatto in meno è meglio di un fatto dubbio in più: niente anni, città, primati o cifre che non servono, e "circa" davanti alle misure.
+- Ogni frase nomina il suo soggetto, invece di "il suo" o "questo".
+Su salute, alimentazione, sicurezza e leggi la conclusione falsa non è mai un consiglio né una conseguenza pratica che qualcuno potrebbe seguire.
+
+In "errors" metti un solo elemento:
+- "sentence": l'indice (da 0) della frase che contiene "falsa". Contalo sulle frasi scritte.
+- "trick": "causa" se la conclusione è un effetto o una spiegazione, "cifra" se è un confronto fra quantità, "generalizzazione" se è un "tutti", "mai", "sempre", "inventato" se è una cosa che non poteva accadere.
+- "clue": l'indice della premessa che chi legge non poteva sapere da solo. Mai l'indice della frase sbagliata.
+- "truth": in italiano, una sola frase: "giusta", detta proprio sul punto che la frase sbaglia. Nessun confronto e nessun fatto in più.
+- "how": in italiano, una o due frasi rivolte all'utente (al massimo 250 caratteri): le due premesse con le parole del testo, e che cosa ne segue. Nessun dato che non sia nel testo.
+Aggiungi "tip": un consiglio breve in italiano per accorgersi, ragionando, di errori così.
+Scrivi sempre il JSON intero: dopo "plan" vengono "sentences", "errors" e "tip".
+Formato (gli indici sono solo un esempio): {"status":"ok","plan":{"a":"...","b":"...","giusta":"...","falsa":"..."},"sentences":["...","...","...","...","..."],"errors":[{"sentence":4,"trick":"causa","clue":1,"truth":"...","how":"..."}],"tip":"..."}

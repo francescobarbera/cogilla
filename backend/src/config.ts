@@ -41,3 +41,5 @@ export const RETRY_MIN_MS = 10_000;
 export const ROUND_ATTEMPTS = 3;
 /** Sentences a round must still have after the check has dropped the wrong ones. */
 export const MIN_SENTENCES = 3;
+/** How many drafts the chooser reads in one call. */
+export const CHOICE_SIZE = 4;
