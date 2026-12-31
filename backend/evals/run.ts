@@ -123,6 +123,8 @@ async function playRounds(label: string, src: string, questions: string[], model
   });
 }
 
+// Rounds that were not shown, or not judged, have no verdict and count as zero.
+const hasGoodError = (r: Round) => !!r.judged && !isBad(r.judged) && !!r.judged.byThinking?.length;
 const pct = (n: number, of: number) => `${n}/${of} (${of ? Math.round((100 * n) / of) : 0}%)`;
 function report(label: string, rounds: Round[]) {
   const ok = rounds.filter(r => r.status === "ok"), judged = ok.filter(r => r.judged), times = rounds.map(r => r.ms).sort((a, b) => a - b);
@@ -131,7 +133,7 @@ function report(label: string, rounds: Round[]) {
   say(`  shown to the player      ${pct(ok.length, rounds.length)}; others: ${rounds.filter(r => r.status !== "ok").map(r => `${r.question} → ${r.status}`).join("; ") || "none"}`);
   say(`  needed a second writing  ${count(r => r.written.length > 1, rounds)}`);
   say(`  BAD ROUNDS SHOWN         ${count(r => isBad(r.judged!), judged)}  (true sentence called an error ${count(r => r.judged!.falseErrors.length, judged)}, bad explanation ${count(r => r.judged!.badExplanations.length, judged)}, hidden error ${count(r => r.judged!.hiddenErrors.length, judged)})`);
-  say(`  ERRORS TO THINK ABOUT    ${pct(judged.reduce((n, r) => n + (r.judged!.byThinking?.length ?? 0), 0), judged.reduce((n, r) => n + r.errors!.length, 0))}; rounds that are good and have one: ${count(r => !isBad(r.judged!) && r.judged!.byThinking?.length, rounds)}`);
+  say(`  ERRORS TO THINK ABOUT    ${pct(judged.reduce((n, r) => n + (r.judged!.byThinking?.length ?? 0), 0), judged.reduce((n, r) => n + r.errors!.length, 0))}; rounds that are good and have one: ${count(hasGoodError, rounds)}`);
   say(`  errors by trick          ${TRICKS.map(t => `${t} ${ok.flatMap(r => r.errors!).filter(e => e.trick === t).length}`).join(", ")}`);
   // Always in the same place means that players learn where to look instead of thinking.
   say(`  where the errors are     ${[...new Set(ok.flatMap(r => r.errors!.map(e => e.sentence)))].sort((x, y) => x - y).map(p => `sentence ${p + 1}: ${ok.flatMap(r => r.errors!).filter(e => e.sentence === p).length}`).join(", ")}`);
@@ -180,13 +182,15 @@ const versions: { label: string; src: string; models?: Models; writeRound?: stri
   ...(opt.variants ? readdirSync(opt.variants).filter(f => f.endsWith(".txt")).sort().map(f => ({ label: `variant ${f.slice(0, -4)}`, src, writeRound: readFileSync(path.join(opt.variants!, f), "utf8").trim() })) : [])
 ];
 const played = await Promise.all(versions.map(v => playRounds(v.label, v.src, questions, v.models, v.writeRound)));
-versions.forEach(({ label }, i) => { results[label] = played[i]; report(label, played[i]!); if (!from && opt.step === "1" && questions.length > TUNED) report(`${label}, only the questions never used to tune the prompts`, played[i]!.slice(TUNED)); });
+// Saved before printing: these rounds were paid for.
+versions.forEach(({ label }, i) => { results[label] = played[i]; });
 mkdirSync(path.join(here, "results"), { recursive: true });
 const file = path.join(here, "results", `${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
 writeFileSync(file, JSON.stringify({ ...results, spent }, null, 2));
+versions.forEach(({ label }, i) => { report(label, played[i]!); if (!from && opt.step === "1" && questions.length > TUNED) report(`${label}, only the questions never used to tune the prompts`, played[i]!.slice(TUNED)); });
 if (played.length > 1) {
   say("\nranking: questions that got a good round with an error to think about");
-  const score = (rounds: Round[]) => rounds.filter(r => r.judged && !isBad(r.judged) && r.judged.byThinking?.length).length;
+  const score = (rounds: Round[]) => rounds.filter(hasGoodError).length;
   for (const x of versions.map((v, i) => ({ label: v.label, score: score(played[i]!) })).sort((a, b) => b.score - a.score)) say(`  ${pct(x.score, questions.length)}  ${x.label}`);
 }
 say(`\nSpent $${total().toFixed(3)} (${Object.entries(spent).map(([k, v]) => `${k} $${v.toFixed(3)}`).join(", ")})${total() >= maxUsd ? " — CAP REACHED, results are incomplete" : ""}\nDetails: ${file}`);
