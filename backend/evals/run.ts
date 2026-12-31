@@ -7,7 +7,7 @@
  *   --mix <folder of .txt files: one more version whose drafts take turns with all of them>
  *   --game (the setup of the live game: use it with --drafts 2 --arms "")
  *   --writer, --chooser, --defender <model:effort, for --mix: who writes the drafts, and who picks the best instead of checking each>
- *   --via claude (the Claude plan signed in on this computer, no OpenRouter and no key; dollars are then what it would have cost)  --parallel <rounds at once>
+ *   --via claude (the Claude plan signed in on this computer, no OpenRouter and no key; dollars are then what it would have cost)  --local-judge (the same, only for the judge)  --parallel <rounds at once>
  *   --repeat <times for the hand-written rounds>  --max-usd <cap>
  */
 import { randomBytes } from "node:crypto";
@@ -29,7 +29,7 @@ import { QUESTIONS, TUNED } from "./questions.js";
 
 const { values: opt } = parseArgs({ options: {
   baseline: { type: "string" }, arms: { type: "string", default: "base" }, quick: { type: "boolean", default: false },
-  from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, mix: { type: "string" }, writer: { type: "string" }, chooser: { type: "string" }, defender: { type: "string" }, questions: { type: "string", default: "1000" }, final: { type: "boolean", default: false }, game: { type: "boolean", default: false },
+  from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, mix: { type: "string" }, writer: { type: "string" }, chooser: { type: "string" }, defender: { type: "string" }, questions: { type: "string", default: "1000" }, final: { type: "boolean", default: false }, "local-judge": { type: "boolean", default: false }, game: { type: "boolean", default: false },
   drafts: { type: "string", default: "1" }, via: { type: "string", default: "openrouter" }, parallel: { type: "string", default: "8" }, repeat: { type: "string", default: "2" }, "max-usd": { type: "string", default: "2" }
 } });
 const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
@@ -67,7 +67,7 @@ async function pool<T, R>(items: T[], work: (item: T) => Promise<R>, size = Numb
   return out;
 }
 
-const judge = makeJudge(paidFetch("judge"), apiKey, judgeModel);
+const judge = makeJudge(opt["local-judge"] ? claudeFetch : paidFetch("judge"), apiKey, judgeModel);
 
 /* ---------- rounds through a version of the app ---------- */
 type AnyService = typeof import("../src/service.js").Service;
