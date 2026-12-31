@@ -90,6 +90,13 @@ describe("round check", () => {
     expect(await store.used(USER.owner, day)).toBe(0);
     expect(llm.calls).toHaveLength(7);
   });
+  it("writes several drafts at once and keeps the best one", async () => {
+    const { service, llm } = await ready({ drafts: 3 });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    llm.rounds = [SUN, { status: "refused" }];
+    expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", sentences: GALILEO.sentences });
+    expect(llm.calls).toHaveLength(6); // content check + 3 writings + 2 checks: a refused draft has nothing to check
+  });
   it("writes the round again when the answer or its check is unusable", async () => {
     const { service, llm } = await ready();
     vi.spyOn(console, "error").mockImplementation(() => {});

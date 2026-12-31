@@ -23,6 +23,8 @@ export interface Deps {
   dailyLimit: number;
   /** Max model calls per Google identity per Europe/Rome day (MODEL_DAILY_LIMIT). */
   modelDailyLimit: number;
+  /** How many rounds are written at the same time, to keep the best one. 1 when missing. */
+  drafts?: number;
   identity: Identity;
   now?: () => Date;
 }
@@ -44,6 +46,9 @@ const orNull = (e: unknown) => {
   logEvent("llm_invalid_output", e.code);
   return null;
 };
+
+/** A round that passed its check. rank: 0 untouched, 1 without some sentences, 2 without its opening. */
+interface Draft { round: Generated; rank: number }
 
 export class Service {
   constructor(private readonly d: Deps) {}
@@ -105,61 +110,63 @@ export class Service {
     }
   }
 
-  /**
-   * The content check and the answer run side by side: the check adds no waiting time, and the answer
-   * leaves the server only if the check passed. A failed check fails the whole generation (never an "ok").
-   */
-  private async checkAndGenerate(u: User, question: string): Promise<Generated | null> {
-    const [check, answer] = await Promise.allSettled([
-      this.callModel(u, checkMessages(question)).then(parseCheck),
-      this.write(u, question)
-    ]);
-    // Either one can stop the question, even if the other call failed.
-    const said = [check.status === "fulfilled" ? check.value : null, answer.status === "fulfilled" ? answer.value?.status : null];
-    if (said.includes("self_harm")) return { status: "self_harm" };
-    if (said.includes("refused")) return { status: "refused" };
-    const errors = [check, answer].flatMap(r => (r.status === "rejected" ? [r.reason as unknown] : []));
-    if (errors.length) throw errors.find(isModelLimit) ?? errors[0];
-    return (answer as PromiseFulfilledResult<Generated | null>).value;
-  }
-
   /** One writing of the round, or null when the model answered with something unusable: worth a new try, unlike a failed call. */
   private async write(u: User, question: string, timeoutMs?: number): Promise<Generated | null> {
     return this.callModel(u, generateMessages(question), timeoutMs, this.d.writer).then(parseGenerated).catch(orNull);
   }
 
   /**
-   * A round reaches the player only after a second model call has confirmed its facts: every planted error is
-   * really wrong, well explained and can be found by thinking, and no other sentence is wrong. Sentences that fail are dropped; if too
-   * little is left, or the opening is gone, or an answer is unusable, the round is written again (ROUND_ATTEMPTS in all, while
-   * there is time). If none is good, or a call fails, generation fails and the domanda is refunded.
+   * One draft: written, then its facts confirmed by a second model call. Every planted error must be really wrong, well
+   * explained and findable by thinking, and no other sentence may be wrong. Sentences that fail are dropped.
+   */
+  private async draft(u: User, written: Generated | null, attempt: number, timeout: () => number): Promise<Draft | null> {
+    if (written?.status !== "ok") return null;
+    const { sentences, errors } = written;
+    const checked = await this.callModel(u, verifyMessages(sentences, errors), timeout(), this.d.checker).then(raw => parseVerify(raw, sentences, errors)).catch(orNull);
+    if (!checked) return null;
+    const { round, lostOpening, ...faults } = checked, trimmed = faults.falseErrors + faults.triviaErrors + faults.hiddenErrors > 0;
+    if (trimmed) logUsage(round ? "round_trimmed" : "round_rejected", { attempt, ...faults });
+    // An opening names the subject: without it the rest may read badly.
+    return round && { round: { ...written, ...round }, rank: lostOpening ? 2 : trimmed ? 1 : 0 };
+  }
+
+  /**
+   * Writes some drafts at the same time and keeps the best one that passed its check; the content check of the question
+   * runs beside the first ones, so it adds no wait. If none is good enough they are written again (ROUND_ATTEMPTS in all,
+   * while there is time). If none ever is, or every call fails, generation fails and the domanda is refunded.
    */
   private async verifiedRound(u: User, question: string): Promise<Generated> {
     const deadline = performance.now() + GENERATE_BUDGET_MS;
     const left = () => deadline - performance.now();
     const timeout = () => Math.max(1, Math.min(MODEL_TIMEOUT_MS, Math.floor(left())));
-    let round = await this.checkAndGenerate(u, question);
-    // A good round that lost its first sentence: played only if a second writing does no better.
-    let spare: Generated | null = null;
-    try {
-      for (let attempt = 1; !round || round.status === "ok"; attempt++) {
-        if (round) {
-          const { sentences, errors } = round;
-          const checked = await this.callModel(u, verifyMessages(sentences, errors), timeout(), this.d.checker).then(raw => parseVerify(raw, sentences, errors)).catch(orNull);
-          if (checked) {
-            const { round: good, lostOpening, ...faults } = checked;
-            if (faults.falseErrors || faults.triviaErrors || faults.hiddenErrors) logUsage(good ? "round_trimmed" : "round_rejected", { attempt, ...faults });
-            if (good && !lostOpening) return { ...round, ...good };
-            if (good) spare ??= { ...round, ...good };
-          }
-        }
-        if (attempt >= ROUND_ATTEMPTS || left() < RETRY_MIN_MS) throw new LlmError("invalid_round");
-        round = await this.write(u, question, timeout());
+    const check = this.callModel(u, checkMessages(question)).then(parseCheck);
+    check.catch(() => {}); // read below, once the first drafts are written
+    let spare = null as Draft | null;
+    for (let attempt = 1; ; attempt++) {
+      const writings = await Promise.allSettled(Array.from({ length: this.d.drafts ?? 1 }, () => this.write(u, question, timeout())));
+      const written = writings.flatMap(w => (w.status === "fulfilled" ? [w.value] : []));
+      const verdict = attempt === 1 ? await check.then(v => ({ v }), (e: unknown) => ({ e })) : { v: "ok" as const };
+      // The check can stop the question alone, even if every writing failed; so can one writing for self-harm, or most of them.
+      const said = ["v" in verdict ? verdict.v : null, ...written.map(w => w?.status)];
+      if (said.includes("self_harm")) return { status: "self_harm" };
+      const most = (status: string) => written.filter(w => w?.status === status).length * 2 > written.length;
+      if (said[0] === "refused" || (most("refused") && !spare)) return { status: "refused" };
+      const failed = [...("e" in verdict ? [verdict.e] : []), ...writings.flatMap(w => (w.status === "rejected" ? [w.reason as unknown] : []))];
+      if ("e" in verdict || failed.length === writings.length) {
+        if (spare && !("e" in verdict)) return spare.round;
+        throw failed.find(isModelLimit) ?? failed[0];
       }
-      return spare ?? round;
-    } catch (e) {
-      if (spare) return spare;
-      throw e;
+      if (most("rephrase") && !spare) return { status: "rephrase" };
+
+      const checks = await Promise.allSettled(written.map(w => this.draft(u, w, attempt, timeout)));
+      const drafts = checks.flatMap(c => (c.status === "fulfilled" && c.value ? [c.value] : []));
+      for (const d of drafts) if (!spare || d.rank < spare.rank) spare = d;
+      if (spare && spare.rank < 2) return spare.round;
+      const broken = checks.flatMap(c => (c.status === "rejected" ? [c.reason as unknown] : []));
+      if (attempt >= ROUND_ATTEMPTS || left() < RETRY_MIN_MS || broken.length === checks.length) {
+        if (spare) return spare.round;
+        throw broken.find(isModelLimit) ?? broken[0] ?? new LlmError("invalid_round");
+      }
     }
   }
 

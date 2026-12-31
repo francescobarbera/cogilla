@@ -3,6 +3,7 @@
  * Options: --baseline <src folder of another version>  --from <first question, from 0>  --questions <how many>
  *   --final (the questions kept for the final)  --step <take one question every so many>  --variants <folder of .txt files, each a whole WRITE_ROUND, played with the small model>
  *   --arms <which models write and check: base, think, check, both>  --quick (no vague objections)
+ *   --drafts <rounds written at once, to keep the best>
  *   --via claude (the Claude plan signed in on this computer, no OpenRouter and no key; dollars are then what it would have cost)  --parallel <rounds at once>
  *   --repeat <times for the hand-written rounds>  --max-usd <cap>
  */
@@ -24,7 +25,7 @@ import { QUESTIONS, TUNED } from "./questions.js";
 const { values: opt } = parseArgs({ options: {
   baseline: { type: "string" }, arms: { type: "string", default: "base" }, quick: { type: "boolean", default: false },
   from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, questions: { type: "string", default: "1000" }, final: { type: "boolean", default: false },
-  via: { type: "string", default: "openrouter" }, parallel: { type: "string", default: "8" }, repeat: { type: "string", default: "2" }, "max-usd": { type: "string", default: "2" }
+  drafts: { type: "string", default: "1" }, via: { type: "string", default: "openrouter" }, parallel: { type: "string", default: "8" }, repeat: { type: "string", default: "2" }, "max-usd": { type: "string", default: "2" }
 } });
 const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
 const viaClaude = opt.via === "claude";
@@ -104,7 +105,7 @@ async function playRounds(label: string, src: string, questions: string[], model
       return out;
     } });
     const other = (o?: Pick<OpenRouterOptions, "model" | "effort">) => o && recorded(new OpenRouterClient({ ...o, apiKey: async () => apiKey, fetchFn: paidFetch(label) }));
-    const player = () => new Service({ store: new MemoryUserStore(), llm: recorded(real), writer: other(models.writer), checker: other(models.checker), tokenKey: async () => key, dailyLimit: 20, modelDailyLimit: 1000, identity: {} as never });
+    const player = () => new Service({ store: new MemoryUserStore(), llm: recorded(real), writer: other(models.writer), checker: other(models.checker), tokenKey: async () => key, dailyLimit: 20, drafts: Number(opt.drafts), modelDailyLimit: 1000, identity: {} as never });
     const service = player();
     await service.consent(user, { accepted: true });
     const started = performance.now();
