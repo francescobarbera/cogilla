@@ -1,7 +1,7 @@
 /**
  * Evals with the real model: plays rounds through the real Service with an in-memory store. Costs money; see README.md.
  * Options: --baseline <src folder of another version>  --from <first question, from 0>  --questions <how many>
- *   --step <take one question every so many>  --variants <folder of .txt files, each a whole WRITE_ROUND, played with the small model>
+ *   --final (the questions kept for the final)  --step <take one question every so many>  --variants <folder of .txt files, each a whole WRITE_ROUND, played with the small model>
  *   --arms <which models write and check: base, think, check, both>  --quick (no vague objections, half the rounds)
  *   --via claude (the Claude plan signed in on this computer, no OpenRouter and no key; dollars are then what it would have cost)  --parallel <rounds at once>
  *   --repeat <times for the hand-written rounds>  --max-usd <cap>
@@ -18,11 +18,12 @@ import { MemoryUserStore } from "../src/store.js";
 import { unseal } from "../src/token.js";
 import { claudeFetch, planStopped } from "./claude-cli.js";
 import { CHECK_CASES } from "./check-cases.js";
+import { FINAL_QUESTIONS } from "./questions-final.js";
 import { QUESTIONS, TUNED } from "./questions.js";
 
 const { values: opt } = parseArgs({ options: {
   baseline: { type: "string" }, arms: { type: "string", default: "base" }, quick: { type: "boolean", default: false },
-  from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, questions: { type: "string", default: String(QUESTIONS.length) },
+  from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, questions: { type: "string", default: "1000" }, final: { type: "boolean", default: false },
   via: { type: "string", default: "openrouter" }, parallel: { type: "string", default: "8" }, repeat: { type: "string", default: "2" }, "max-usd": { type: "string", default: "2" }
 } });
 const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
@@ -176,7 +177,7 @@ say(`  good rounds let through  ${pct(goodCases.filter(c => c.passed).length, go
 say(`  no usable answer         ${pct(cases.length - answered.length, cases.length)}`);
 for (const c of answered.filter(x => x.passed !== x.good)) say(`   ✗ ${c.name}: ${c.good ? "rejected" : "let through"}`);
 
-const from = Number(opt.from), questions = QUESTIONS.filter((_, i) => i >= from && (i - from) % Number(opt.step) === 0).slice(0, Number(opt.questions));
+const from = Number(opt.from), questions = (opt.final ? FINAL_QUESTIONS : QUESTIONS).filter((_, i) => i >= from && (i - from) % Number(opt.step) === 0).slice(0, Number(opt.questions));
 const results: Record<string, unknown> = { model, judgeModel, cases };
 type Models = Parameters<typeof playRounds>[3];
 const small = { model, effort: "low" as const }, strong = { model: strongModel, effort: "low" as const };
@@ -198,7 +199,7 @@ versions.forEach(({ label }, i) => { results[label] = played[i]; });
 mkdirSync(path.join(here, "results"), { recursive: true });
 const file = path.join(here, "results", `${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
 writeFileSync(file, JSON.stringify({ ...results, spent }, null, 2));
-versions.forEach(({ label }, i) => { report(label, played[i]!); if (!from && opt.step === "1" && questions.length > TUNED) report(`${label}, only the questions never used to tune the prompts`, played[i]!.slice(TUNED)); });
+versions.forEach(({ label }, i) => { report(label, played[i]!); if (!opt.final && !from && opt.step === "1" && questions.length > TUNED) report(`${label}, only the questions never used to tune the prompts`, played[i]!.slice(TUNED)); });
 if (played.length > 1) {
   say("\nranking: questions that got a good round with an error to think about");
   const score = (rounds: Round[]) => rounds.filter(hasGoodError).length;
