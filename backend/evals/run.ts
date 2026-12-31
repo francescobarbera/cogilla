@@ -3,7 +3,8 @@
  * Options: --baseline <src folder of another version>  --from <first question, from 0>  --questions <how many>
  *   --step <take one question every so many>  --variants <folder of .txt files, each a whole WRITE_ROUND, played with the small model>
  *   --arms <which models write and check: base, think, check, both>  --quick (no vague objections, half the rounds)
- *    --repeat <times for the hand-written rounds>  --max-usd <cap>
+ *   --via claude (the Claude plan signed in on this computer, no OpenRouter and no key; dollars are then what it would have cost)  --parallel <rounds at once>
+ *   --repeat <times for the hand-written rounds>  --max-usd <cap>
  */
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,16 +16,18 @@ import { type ChatMessage, OpenRouterClient, type OpenRouterOptions, parseJsonOb
 import { parseVerify, verifyMessages, WRITE_ROUND } from "../src/prompts.js";
 import { MemoryUserStore } from "../src/store.js";
 import { unseal } from "../src/token.js";
+import { claudeFetch, planStopped } from "./claude-cli.js";
 import { CHECK_CASES } from "./check-cases.js";
 import { QUESTIONS, TUNED } from "./questions.js";
 
 const { values: opt } = parseArgs({ options: {
   baseline: { type: "string" }, arms: { type: "string", default: "base" }, quick: { type: "boolean", default: false },
   from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, questions: { type: "string", default: String(QUESTIONS.length) },
-  repeat: { type: "string", default: "2" }, "max-usd": { type: "string", default: "2" }
+  via: { type: "string", default: "openrouter" }, parallel: { type: "string", default: "8" }, repeat: { type: "string", default: "2" }, "max-usd": { type: "string", default: "2" }
 } });
 const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
-const apiKey = need("OPENROUTER_API_KEY"), model = need("OPENROUTER_MODEL");
+const viaClaude = opt.via === "claude";
+const apiKey = viaClaude ? "none" : need("OPENROUTER_API_KEY"), model = need("OPENROUTER_MODEL");
 const strongModel = process.env.STRONG_MODEL ?? "anthropic/claude-sonnet-5.6";
 const judgeModel = process.env.JUDGE_MODEL ?? "anthropic/claude-opus-5.6";
 const maxUsd = Number(opt["max-usd"]);
@@ -34,18 +37,21 @@ const say = console.log.bind(console);
 console.log = () => {};
 console.error = () => {};
 
+// Starting Claude Code takes seconds that the live game does not spend: slow the clock, so the time budget of a round never runs out.
+if (viaClaude) { const now = performance.now.bind(performance); performance.now = () => now() / 20; }
+
 /* ---------- money ---------- */
 const spent: Record<string, number> = {};
 const total = () => Object.values(spent).reduce((a, b) => a + b, 0);
 const paidFetch = (what: string) => (async (url: string, init: RequestInit) => {
   if (total() >= maxUsd) throw new Error("spending cap reached");
-  const res = await fetch(url, init);
+  const res = await (viaClaude ? claudeFetch : fetch)(url, init);
   const body = await res.clone().json().catch(() => null) as { usage?: { cost?: number } } | null;
   spent[what] = (spent[what] ?? 0) + (body?.usage?.cost ?? 0);
   return res;
 }) as unknown as typeof fetch;
 
-async function pool<T, R>(items: T[], work: (item: T) => Promise<R>, size = 8): Promise<R[]> {
+async function pool<T, R>(items: T[], work: (item: T) => Promise<R>, size = Number(opt.parallel)): Promise<R[]> {
   const out: R[] = [];
   let next = 0;
   await Promise.all(Array.from({ length: size }, async () => {
@@ -148,8 +154,10 @@ function report(label: string, rounds: Round[]) {
 }
 
 /* ---------- run ---------- */
-const keyCheck = await fetch("https://openrouter.ai/api/v1/key", { headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(20_000) });
-if (!keyCheck.ok) { say(`OpenRouter refuses the key (HTTP ${keyCheck.status}): nothing was run.`); process.exit(1); }
+if (!viaClaude) {
+  const keyCheck = await fetch("https://openrouter.ai/api/v1/key", { headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(20_000) });
+  if (!keyCheck.ok) { say(`OpenRouter refuses the key (HTTP ${keyCheck.status}): nothing was run.`); process.exit(1); }
+}
 say(`Model ${model}, judge ${judgeModel}, cap $${maxUsd}`);
 const real = new OpenRouterClient({ model, apiKey: async () => apiKey, fetchFn: paidFetch("check cases") });
 const cases = await pool(Array.from({ length: Number(opt.repeat) }, () => CHECK_CASES).flat(), async c => {
@@ -181,7 +189,10 @@ const versions: { label: string; src: string; models?: Models; writeRound?: stri
   ...opt.arms.split(",").filter(Boolean).map(arm => { if (!(arm in ARMS)) throw new Error(`unknown arm ${arm}`); return { label: `now, ${arm}`, src, models: ARMS[arm] }; }),
   ...(opt.variants ? readdirSync(opt.variants).filter(f => f.endsWith(".txt")).sort().map(f => ({ label: `variant ${f.slice(0, -4)}`, src, writeRound: readFileSync(path.join(opt.variants!, f), "utf8").trim() })) : [])
 ];
-const played = await Promise.all(versions.map(v => playRounds(v.label, v.src, questions, v.models, v.writeRound)));
+const played: Round[][] = [];
+// One version at a time through Claude Code, or a hundred prompts would start hundreds of programs together.
+if (viaClaude) for (const v of versions) played.push(await playRounds(v.label, v.src, questions, v.models, v.writeRound));
+else played.push(...await Promise.all(versions.map(v => playRounds(v.label, v.src, questions, v.models, v.writeRound))));
 // Saved before printing: these rounds were paid for.
 versions.forEach(({ label }, i) => { results[label] = played[i]; });
 mkdirSync(path.join(here, "results"), { recursive: true });
@@ -193,4 +204,4 @@ if (played.length > 1) {
   const score = (rounds: Round[]) => rounds.filter(hasGoodError).length;
   for (const x of versions.map((v, i) => ({ label: v.label, score: score(played[i]!) })).sort((a, b) => b.score - a.score)) say(`  ${pct(x.score, questions.length)}  ${x.label}`);
 }
-say(`\nSpent $${total().toFixed(3)} (${Object.entries(spent).map(([k, v]) => `${k} $${v.toFixed(3)}`).join(", ")})${total() >= maxUsd ? " — CAP REACHED, results are incomplete" : ""}\nDetails: ${file}`);
+say(`\nSpent $${total().toFixed(3)} (${Object.entries(spent).map(([k, v]) => `${k} $${v.toFixed(3)}`).join(", ")})${total() >= maxUsd ? " — CAP REACHED, results are incomplete" : ""}${planStopped ? ` — PLAN LIMIT REACHED (${planStopped}), results are incomplete` : ""}\nDetails: ${file}`);

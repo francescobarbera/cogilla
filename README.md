@@ -62,7 +62,7 @@ git worktree add .evals-baseline origin/main     # optional: the version to comp
 OPENROUTER_API_KEY=… OPENROUTER_MODEL=… npm run evals -w backend -- --baseline ../.evals-baseline/backend/src --max-usd 2
 ```
 
-It reports how many rounds have a false or badly explained error (as judged by a stronger model, `JUDGE_MODEL`), how often the round check is right on hand-written rounds, how Cogilla defends herself, whether the tip is about reading, times and cost. Its main score is how many questions get a correct round with at least one error that can be found by thinking. `--variants` compares whole versions of the writing prompt on the same questions, `--arms` compares models. Read the flagged rounds in `backend/evals/results/` before trusting a number: the judge can be wrong too.
+It reports how many rounds have a false or badly explained error (as judged by a stronger model, `JUDGE_MODEL`), how often the round check is right on hand-written rounds, how Cogilla defends herself, whether the tip is about reading, times and cost. Its main score is how many questions get a correct round with at least one error that can be found by thinking. `--variants` compares whole versions of the writing prompt on the same questions, `--arms` compares models. `--via claude` plays the same rounds with the Claude plan signed in on your computer, through Claude Code, so trying many prompts costs nothing extra; it is close to the live game but not identical, so confirm the winner with OpenRouter. Read the flagged rounds in `backend/evals/results/` before trusting a number: the judge can be wrong too.
 
 ### Deploys
 
