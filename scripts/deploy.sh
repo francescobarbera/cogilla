@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Deploys main: backend first, then the site, so the site never calls an API that is not there yet.
+# Publishes the code of main: backend first, then the site, so the site never calls an API that is not there yet.
+# The infrastructure is not touched here: it is in tofu/, applied by hand.
 # Runs in the "deploy" job of .github/workflows/ci.yml. The logs are public: print no settings or upload URLs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,30 +11,26 @@ if [ -n "${GITHUB_SHA:-}" ]; then
   if [ "$tip" != "$GITHUB_SHA" ]; then echo "Skipped: main has moved on to $tip"; exit 0; fi
 fi
 
-mask() { if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::add-mask::$1"; fi; }
+mask() { if [ -n "${GITHUB_ACTIONS:-}" ] && [ -n "$1" ]; then echo "::add-mask::$1"; fi; }
 
-account=$(aws sts get-caller-identity --query Account --output text)
-mask "$account"
-settings=$(aws ssm get-parameter --name /cogilla/deploy-settings --query Parameter.Value --output text)
-context=(-c "account=$account")
-for key in googleClientId openrouterModel cognitoDomainPrefix contactEmail; do
-  value=$(jq -er --arg k "$key" '.[$k]' <<<"$settings")
-  if [ "$key" = contactEmail ]; then mask "$value"; fi
-  context+=(-c "$key=$value")
-done
+mask "$(aws sts get-caller-identity --query Account --output text)"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 
 echo "== Backend"
-(cd infra && npx cdk deploy Cogilla --exclusively --require-approval never "${context[@]}")
+npm run build --workspace backend
+(cd backend/dist && zip -qr "$tmp/api.zip" .)
+aws lambda update-function-code --function-name cogilla-api --zip-file "fileb://$tmp/api.zip" >/dev/null
+aws lambda wait function-updated --function-name cogilla-api
 
 echo "== Site"
-app=$(aws cloudformation describe-stacks --stack-name Cogilla --query "Stacks[0].Outputs[?OutputKey=='AmplifyAppId'].OutputValue" --output text)
+app=$(aws ssm get-parameter --name /cogilla/amplify-app-id --query Parameter.Value --output text)
 vars=$(aws amplify get-branch --app-id "$app" --branch-name main --query branch.environmentVariables --output json)
 while IFS= read -r pair; do export "${pair?}"; done < <(jq -r 'to_entries[] | select(.key | startswith("VITE_")) | "\(.key)=\(.value)"' <<<"$vars")
 : "${VITE_API_URL:?missing on the Amplify branch}" "${VITE_COGNITO_DOMAIN:?missing on the Amplify branch}" "${VITE_COGNITO_CLIENT_ID:?missing on the Amplify branch}"
+mask "${VITE_CONTACT_EMAIL:-}"
 npm run build --workspace frontend
 
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
 test -f frontend/dist/index.html
 (cd frontend/dist && zip -qr "$tmp/site.zip" .)
 deployment=$(aws amplify create-deployment --app-id "$app" --branch-name main --output json)
