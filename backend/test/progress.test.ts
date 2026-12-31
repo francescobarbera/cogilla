@@ -22,9 +22,9 @@ describe("roundResult", () => {
     const review: ReviewResult = {
       found: 1.5, total: 3, falseAlarms: 1, halves: 1, items: [
         { kind: "falseAlarm", sentence: 0, text: "SEGRETO" },
-        { kind: "catch", sentence: 1, text: "SEGRETO", conceded: false, reasonRight: false, half: true, truth: "SEGRETO", trick: "cifra" },
-        { kind: "catch", sentence: 2, text: "SEGRETO", conceded: true, reasonRight: true, half: false, truth: "SEGRETO", trick: "cifra" },
-        { kind: "missed", sentence: 3, text: "SEGRETO", truth: "SEGRETO", trick: "fonte" }
+        { kind: "catch", sentence: 1, text: "SEGRETO", conceded: false, reasonRight: false, half: true, truth: "SEGRETO", how: "SEGRETO", trick: "cifra" },
+        { kind: "catch", sentence: 2, text: "SEGRETO", conceded: true, reasonRight: true, half: false, truth: "SEGRETO", how: "SEGRETO", trick: "cifra" },
+        { kind: "missed", sentence: 3, text: "SEGRETO", truth: "SEGRETO", how: "SEGRETO", trick: "fonte" }
       ]
     };
     const r = roundResult(review);
@@ -32,7 +32,7 @@ describe("roundResult", () => {
     expect(JSON.stringify(r)).not.toContain("SEGRETO");
   });
   it("a round where nothing was contested does not count as practice", () => {
-    expect(roundResult({ found: 0, total: 1, falseAlarms: 0, halves: 0, items: [{ kind: "missed", sentence: 0, text: "", truth: "", trick: "causa" }] }).contested).toBe(false);
+    expect(roundResult({ found: 0, total: 1, falseAlarms: 0, halves: 0, items: [{ kind: "missed", sentence: 0, text: "", truth: "", how: "", trick: "causa" }] }).contested).toBe(false);
   });
 });
 

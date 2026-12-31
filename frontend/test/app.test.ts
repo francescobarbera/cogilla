@@ -45,7 +45,7 @@ const REVIEW: Review = {
     { kind: "falseAlarm", sentence: 0, text: SENTENCES[0]! },
     { kind: "catch", sentence: 1, text: SENTENCES[1]!, conceded: false, reasonRight: false, half: true, truth: "Circa 20 volte.", trick: "cifra" },
     { kind: "catch", sentence: 2, text: SENTENCES[2]!, conceded: true, reasonRight: true, half: false, truth: "In latino.", trick: "inventato" },
-    { kind: "missed", sentence: 3, text: SENTENCES[3]!, truth: "Fonte vera.", trick: "fonte" }
+    { kind: "missed", sentence: 3, text: SENTENCES[3]!, truth: "Fonte vera.", how: "Il <b>titolo</b> la smentisce.", trick: "fonte" }
   ]
 };
 
@@ -259,6 +259,9 @@ describe("review", () => {
     expect(text()).toContain("½ Frase scelta bene ma motivo sbagliato: vale mezzo.");
     expect(text()).toContain("Errore sfuggito");
     expect(text()).toContain("Fonte vera.");
+    // How it could have been noticed: escaped, and left out when the server did not send it.
+    expect(text()).toContain("Come accorgerseneIl <b>titolo</b> la smentisce.");
+    expect($$(".truth").map(b => b.textContent!.includes("Come accorgersene"))).toEqual([false, false, true]);
     expect(text()).toContain("Trucco: fonte falsa");
     expect(text()).toContain("Trucco: data o cifra sbagliata");
     expect(text()).toContain("1 falso allarme");
@@ -562,7 +565,7 @@ describe("copy review 12/11/2026: singular keys, insist empty error, short no-ch
       "review.halfNote": "Frase scelta bene ma motivo sbagliato: vale mezzo."
     });
     // 162 approved keys, plus the progress page, the pagella, the privacy notice, the helplines, the creators and the explanation
-    expect(Object.keys(it_)).toHaveLength(294);
+    expect(Object.keys(it_)).toHaveLength(296);
   });
   it("header aria uses the singular at 1 domanda left and the plural otherwise", async () => {
     await setup({ left: 1 }).app.start();

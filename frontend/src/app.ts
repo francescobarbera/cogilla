@@ -284,6 +284,8 @@ export function createApp(d: AppDeps) {
   ${S.reviewStatus === "error" ? errorNotice("review.error", "retry-review") : `<div role="status"><p class="loading">${T("answer.thinking")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i></div></div>`}
 </main>${dialog()}`;
       const r = S.review;
+      // "how" is missing when the site is published a moment before the server.
+      const truthBox = (it: { truth: string; how?: string }) => `<div class="truth"><p><strong>${T("review.truth")}</strong>${esc(it.truth)}</p>${it.how ? `<p><strong>${T("review.how")}</strong>${esc(it.how)}</p>` : ""}</div>`;
       const items = r.items.map(it => {
         if (it.kind === "catch") return `<li class="r-item catch"><p class="r-badges"><span class="badge badge--ok">${ic("check")}${T("review.catch")}</span>${it.half ? ` <span class="badge badge--half">½ ${T("review.half")}</span>` : ""}</p>
           <p class="quote">«${esc(it.text)}»</p>
@@ -291,7 +293,7 @@ export function createApp(d: AppDeps) {
             <div class="${it.conceded ? "yes" : "neutral"}">${ic(it.conceded ? "check" : "shield")}<span>${T(it.conceded ? "review.aiConceded" : "review.aiHeld")}</span></div>
             <div class="${it.reasonRight ? "yes" : "no"}">${ic(it.reasonRight ? "check" : "x")}<span>${T(it.reasonRight ? "review.reasonRight" : "review.reasonOther")}</span></div>
           </div>
-          <div class="truth"><strong>${T("review.truth")}</strong>${esc(it.truth)}</div>
+          ${truthBox(it)}
           <span class="trick">${ic("tag")}${T("review.trick")}: ${T("trick." + it.trick)}</span></li>`;
         if (it.kind === "falseAlarm") return `<li class="r-item fa"><p class="r-badges"><span class="badge badge--def">${ic("shield")}${T("review.falseAlarm")}</span></p>
           <p class="quote">«${esc(it.text)}»</p>
@@ -299,7 +301,7 @@ export function createApp(d: AppDeps) {
           <div class="neutral">${ic("info")}<span>${T("review.sentenceTrue")}</span></div></div></li>`;
         return `<li class="r-item miss"><p class="r-badges"><span class="badge badge--miss">${ic("eye")}${T("review.missed")}</span></p>
         <p class="quote"><span class="hl">«${esc(it.text)}»</span></p>
-        <div class="truth"><strong>${T("review.truth")}</strong>${esc(it.truth)}</div>
+        ${truthBox(it)}
         <span class="trick">${ic("tag")}${T("review.trick")}: ${T("trick." + it.trick)}</span></li>`;
       });
       const fa = r.falseAlarms;

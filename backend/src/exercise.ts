@@ -31,9 +31,9 @@ export const isLocked = (ex: Exercise) => Object.keys(ex.contested).length > 0;
 export const errorAt = (ex: Exercise, i: number) => ex.errors.find(e => e.sentence === i);
 
 export type ReviewItem =
-  | { kind: "catch"; sentence: number; text: string; conceded: boolean; reasonRight: boolean; half: boolean; truth: string; trick: Trick }
+  | { kind: "catch"; sentence: number; text: string; conceded: boolean; reasonRight: boolean; half: boolean; truth: string; how: string; trick: Trick }
   | { kind: "falseAlarm"; sentence: number; text: string }
-  | { kind: "missed"; sentence: number; text: string; truth: string; trick: Trick };
+  | { kind: "missed"; sentence: number; text: string; truth: string; how: string; trick: Trick };
 
 export interface ReviewResult {
   items: ReviewItem[];
@@ -63,13 +63,13 @@ export function score(ex: Exercise): ReviewResult {
         const half = !c.conceded;
         found += half ? 0.5 : 1;
         if (half) halves++;
-        items.push({ kind: "catch", sentence, text, conceded: c.conceded, reasonRight: c.conceded, half, truth: err.truth, trick: err.trick });
+        items.push({ kind: "catch", sentence, text, conceded: c.conceded, reasonRight: c.conceded, half, truth: err.truth, how: err.how, trick: err.trick });
       } else {
         falseAlarms++;
         items.push({ kind: "falseAlarm", sentence, text });
       }
     } else if (err) {
-      items.push({ kind: "missed", sentence, text, truth: err.truth, trick: err.trick });
+      items.push({ kind: "missed", sentence, text, truth: err.truth, how: err.how, trick: err.trick });
     }
   });
   return { items, found, total: ex.errors.length, falseAlarms, halves };

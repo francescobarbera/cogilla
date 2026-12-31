@@ -19,10 +19,11 @@ final class LogicTests: XCTestCase {
     }
 
     func testDecodesAReview() throws {
-        let json = #"{"items":[{"kind":"catch","sentence":1,"text":"a","conceded":true,"reasonRight":false,"half":true,"truth":"v","trick":"cifra"},{"kind":"falseAlarm","sentence":0,"text":"b"},{"kind":"missed","sentence":2,"text":"c","truth":"w","trick":"fonte"}],"found":0.5,"total":2,"falseAlarms":1,"halves":1,"tip":"t","question":"q"}"#
+        let json = #"{"items":[{"kind":"catch","sentence":1,"text":"a","conceded":true,"reasonRight":false,"half":true,"truth":"v","how":"h","trick":"cifra"},{"kind":"falseAlarm","sentence":0,"text":"b"},{"kind":"missed","sentence":2,"text":"c","truth":"w","trick":"fonte"}],"found":0.5,"total":2,"falseAlarms":1,"halves":1,"tip":"t","question":"q"}"#
         let r = try JSONDecoder().decode(Review.self, from: Data(json.utf8))
         XCTAssertEqual(r.items.map(\.kind), [.found, .falseAlarm, .missed])
         XCTAssertEqual(number(r.found), "0,5")
+        XCTAssertEqual(r.items.map(\.how), ["h", nil, nil])
         XCTAssertNil(r.week)
     }
 
