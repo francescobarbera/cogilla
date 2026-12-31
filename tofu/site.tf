@@ -16,20 +16,13 @@ resource "aws_amplify_app" "site" {
     status = "404-200"
   }
 
-  custom_headers = trimspace(<<-EOT
-    customHeaders:
-      - pattern: '**'
-        headers:
-          - key: Strict-Transport-Security
-            value: max-age=31536000; includeSubDomains
-          - key: X-Content-Type-Options
-            value: nosniff
-          - key: Referrer-Policy
-            value: no-referrer
-          - key: X-Frame-Options
-            value: DENY
-  EOT
-  )
+  # Amplify gives the headers back as JSON with "pattern" first. Written in any other way, every plan would show a change.
+  custom_headers = "[{\"pattern\":\"**\",\"headers\":${jsonencode([
+    { key = "Strict-Transport-Security", value = "max-age=31536000; includeSubDomains" },
+    { key = "X-Content-Type-Options", value = "nosniff" },
+    { key = "Referrer-Policy", value = "no-referrer" },
+    { key = "X-Frame-Options", value = "DENY" },
+  ])}}]"
 
   lifecycle {
     prevent_destroy = true
