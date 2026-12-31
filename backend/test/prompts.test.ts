@@ -27,6 +27,11 @@ describe("generate output validation", () => {
     expect(() => parseGenerated({ status: "whatever" })).toThrow();
     expect(() => parseJsonObject("not json")).toThrow();
     expect(parseJsonObject("```json\n{\"a\":1}\n```")).toEqual({ a: 1 });
+    // A forgotten bracket is added; brackets inside a string are text; a truncated answer stays an error.
+    expect(parseJsonObject('{"errors":[{"how":"a ] \\" b"],"tip":"t"}')).toEqual({ errors: [{ how: 'a ] " b' }], tip: "t" });
+    expect(parseJsonObject('{"errors":[{"how":"a, b"},"tip":"t"}')).toEqual({ errors: [{ how: "a, b" }], tip: "t" });
+    expect(parseJsonObject('{"a":[1,2')).toEqual({ a: [1, 2] });
+    expect(() => parseJsonObject('{"a":"cut he')).toThrow();
   });
 });
 

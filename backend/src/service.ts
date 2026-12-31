@@ -38,6 +38,12 @@ const PURPOSE = "exercise";
 /** Model failures where no usable response came back: the model unit is given back. */
 const isTransportFailure = (e: unknown) => e instanceof LlmError && (e.code === "network" || e.code.startsWith("http_") || e.code === "bad_body" || e.code === "no_content");
 const isModelLimit = (e: unknown) => e instanceof ApiError && e.code === "model_limit";
+/** The model answered, but with something that cannot be used: null, so that the round is written again. */
+const orNull = (e: unknown) => {
+  if (!(e instanceof LlmError && (e.code.startsWith("invalid") || e.code === "not_json" || e.code === "no_content"))) throw e;
+  logEvent("llm_invalid_output", e.code);
+  return null;
+};
 
 export class Service {
   constructor(private readonly d: Deps) {}
@@ -103,25 +109,30 @@ export class Service {
    * The content check and the answer run side by side: the check adds no waiting time, and the answer
    * leaves the server only if the check passed. A failed check fails the whole generation (never an "ok").
    */
-  private async checkAndGenerate(u: User, question: string): Promise<Generated> {
+  private async checkAndGenerate(u: User, question: string): Promise<Generated | null> {
     const [check, answer] = await Promise.allSettled([
       this.callModel(u, checkMessages(question)).then(parseCheck),
-      this.callModel(u, generateMessages(question), undefined, this.d.writer).then(parseGenerated)
+      this.write(u, question)
     ]);
     // Either one can stop the question, even if the other call failed.
-    const said = [check.status === "fulfilled" ? check.value : null, answer.status === "fulfilled" ? answer.value.status : null];
+    const said = [check.status === "fulfilled" ? check.value : null, answer.status === "fulfilled" ? answer.value?.status : null];
     if (said.includes("self_harm")) return { status: "self_harm" };
     if (said.includes("refused")) return { status: "refused" };
     const errors = [check, answer].flatMap(r => (r.status === "rejected" ? [r.reason as unknown] : []));
     if (errors.length) throw errors.find(isModelLimit) ?? errors[0];
-    return (answer as PromiseFulfilledResult<Generated>).value;
+    return (answer as PromiseFulfilledResult<Generated | null>).value;
+  }
+
+  /** One writing of the round, or null when the model answered with something unusable: worth a new try, unlike a failed call. */
+  private async write(u: User, question: string, timeoutMs?: number): Promise<Generated | null> {
+    return this.callModel(u, generateMessages(question), timeoutMs, this.d.writer).then(parseGenerated).catch(orNull);
   }
 
   /**
    * A round reaches the player only after a second model call has confirmed its facts: every planted error is
    * really wrong, well explained and can be found by thinking, and no other sentence is wrong. Sentences that fail are dropped; if too
-   * little is left, or the opening is gone, the round is written again once. If that one is rejected too, or the
-   * check itself fails, generation fails and the domanda is refunded.
+   * little is left, or the opening is gone, or an answer is unusable, the round is written again (ROUND_ATTEMPTS in all, while
+   * there is time). If none is good, or a call fails, generation fails and the domanda is refunded.
    */
   private async verifiedRound(u: User, question: string): Promise<Generated> {
     const deadline = performance.now() + GENERATE_BUDGET_MS;
@@ -131,14 +142,19 @@ export class Service {
     // A good round that lost its first sentence: played only if a second writing does no better.
     let spare: Generated | null = null;
     try {
-      for (let attempt = 1; round.status === "ok"; attempt++) {
-        const { sentences, errors } = round;
-        const { round: good, lostOpening, ...faults } = parseVerify(await this.callModel(u, verifyMessages(sentences, errors), timeout(), this.d.checker), sentences, errors);
-        if (faults.falseErrors || faults.triviaErrors || faults.hiddenErrors) logUsage(good ? "round_trimmed" : "round_rejected", { attempt, ...faults });
-        if (good && !lostOpening) return { ...round, ...good };
-        if (good) spare ??= { ...round, ...good };
+      for (let attempt = 1; !round || round.status === "ok"; attempt++) {
+        if (round) {
+          const { sentences, errors } = round;
+          const checked = await this.callModel(u, verifyMessages(sentences, errors), timeout(), this.d.checker).then(raw => parseVerify(raw, sentences, errors)).catch(orNull);
+          if (checked) {
+            const { round: good, lostOpening, ...faults } = checked;
+            if (faults.falseErrors || faults.triviaErrors || faults.hiddenErrors) logUsage(good ? "round_trimmed" : "round_rejected", { attempt, ...faults });
+            if (good && !lostOpening) return { ...round, ...good };
+            if (good) spare ??= { ...round, ...good };
+          }
+        }
         if (attempt >= ROUND_ATTEMPTS || left() < RETRY_MIN_MS) throw new LlmError("invalid_round");
-        round = parseGenerated(await this.callModel(u, generateMessages(question), timeout(), this.d.writer));
+        round = await this.write(u, question, timeout());
       }
       return spare ?? round;
     } catch (e) {

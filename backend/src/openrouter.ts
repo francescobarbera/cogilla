@@ -79,5 +79,31 @@ export class OpenRouterClient implements Llm {
 /** Accepts a bare JSON object, optionally wrapped in a ```json fence. */
 export function parseJsonObject(text: string): unknown {
   const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  try { return JSON.parse(trimmed); } catch { throw new LlmError("not_json"); }
+  try { return JSON.parse(trimmed); } catch { /* maybe only a bracket is missing */ }
+  try { return JSON.parse(closeBrackets(trimmed)); } catch { throw new LlmError("not_json"); }
+}
+
+/** Adds the closing brackets that Claude Haiku 5.5 sometimes forgets, as in {"a":[{"b":1],"c":2} and {"a":[{"b":1},"c":2}. Touches nothing else. */
+function closeBrackets(text: string): string {
+  const open: string[] = [];
+  let out = "", inString = false, comma = -1;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (inString) {
+      if (c === "\\") { out += c + (text[++i] ?? ""); continue; }
+      if (c === "\"") inString = false;
+    } else if (c === "\"") inString = true;
+    else if (c === "{") open.push("}");
+    else if (c === "[") open.push("]");
+    else if (c === ",") comma = out.length;
+    // A key inside a list: the list had to end at the last comma.
+    else if (c === ":" && open.at(-1) === "]" && comma >= 0) { out = `${out.slice(0, comma)}]${out.slice(comma)}`; open.pop(); }
+    else if (c === "}" || c === "]") {
+      while (open.length && open.at(-1) !== c) out += open.pop();
+      open.pop();
+    }
+    out += c;
+  }
+  // Text cut inside a string is a truncated answer, not a forgotten bracket.
+  return inString ? text : out + open.reverse().join("");
 }

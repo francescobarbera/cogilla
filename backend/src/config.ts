@@ -23,7 +23,7 @@ export const TOKEN_TTL_SECONDS = 2 * 60 * 60;
 /**
  * Daily model-call cap per Google identity (MODEL_DAILY_LIMIT, 1–1000). Default 100: a long answer
  * (7 sentences) fully contested and insisted uses 1 check + 1 generate + 1 verify + 7 contest + 7 insist + 1 review = 18
- * calls, or 20 when the first round is rejected and written again; 5 domande = 90 to 100. Raise it with DAILY_LIMIT (20 per domanda).
+ * calls, plus 2 for each time the round is written again; 5 domande = about 100. Raise it with DAILY_LIMIT (20 per domanda).
  * Refused and rephrase answers count, because the model was called.
  */
 export const DEFAULT_MODEL_DAILY_LIMIT = 100;
@@ -36,8 +36,8 @@ export function modelDailyLimitFromEnv(raw: string | undefined): number {
 /** The Lambda stops at 29 s: writing and verifying a round, retry included, must end before that. */
 export const GENERATE_BUDGET_MS = 26_000;
 export const MODEL_TIMEOUT_MS = 20_000;
-/** A rejected round is written again only if at least this much time is left. */
+/** A rejected or unusable round is written again only if at least this much time is left. */
 export const RETRY_MIN_MS = 10_000;
-export const ROUND_ATTEMPTS = 2;
+export const ROUND_ATTEMPTS = 3;
 /** Sentences a round must still have after the check has dropped the wrong ones. */
 export const MIN_SENTENCES = 3;

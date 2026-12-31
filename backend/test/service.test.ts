@@ -83,12 +83,19 @@ describe("round check", () => {
     expect(log.mock.calls).toContainEqual([{ event: "round_rejected", attempt: 1, falseErrors: 1, triviaErrors: 0, hiddenErrors: 0 }]);
     expect(JSON.stringify(log.mock.calls)).not.toContain("Sole");
   });
-  it("gives up after two rejected rounds and refunds the domanda", async () => {
+  it("gives up after three rejected rounds and refunds the domanda", async () => {
     const { service, store, llm } = await ready();
     llm.generate = SUN;
     await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502, code: "generation_failed", body: { quota: { left: 5 } } });
     expect(await store.used(USER.owner, day)).toBe(0);
-    expect(llm.calls).toHaveLength(5);
+    expect(llm.calls).toHaveLength(7);
+  });
+  it("writes the round again when the answer or its check is unusable", async () => {
+    const { service, llm } = await ready();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    llm.rounds = [{ status: "ok", sentences: ["a"] }];
+    expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", sentences: GALILEO.sentences });
+    expect(llm.calls).toHaveLength(4); // content check + unusable write + write + verify
   });
   it("drops only the bad sentences when a good round is left, and keeps the errors on the right ones", async () => {
     const { service, llm } = await ready();
@@ -388,7 +395,7 @@ describe("security: one-time tokens (jti) and the model-call cap", () => {
     llm.fail = null;
     llm.generate = { status: "ok", sentences: ["a", "b"], errors: [], tip: "t" };
     await service.generate(USER, { question: QUESTION }).catch(() => {});
-    expect(await store.used(USER.owner, day, "MODEL")).toBe(2);
+    expect(await store.used(USER.owner, day, "MODEL")).toBe(4); // content check + three unusable writings
   });
   it("Contesta makes one model call per objection, each carrying only its own truth", async () => {
     const { service, token, llm } = await exercise();
