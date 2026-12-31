@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { CHOICE_SIZE, GENERATE_BUDGET_MS, MAX_ATTEMPTS, MAX_OBJECTION_CHARS, MAX_QUESTION_CHARS, MODEL_TIMEOUT_MS, RETRY_MIN_MS, ROUND_ATTEMPTS, TOKEN_TTL_SECONDS } from "./config.js";
+import { CHOICE_SIZE, GENERATE_BUDGET_MS, LAST_PLACE, MAX_ATTEMPTS, MAX_OBJECTION_CHARS, MAX_QUESTION_CHARS, MODEL_TIMEOUT_MS, RETRY_MIN_MS, ROUND_ATTEMPTS, TOKEN_TTL_SECONDS } from "./config.js";
 import { nextRomeMidnight, romeDay } from "./day.js";
 import { type Exercise, isLocked, score, type ReviewResult } from "./exercise.js";
 import type { Identity } from "./identity.js";
@@ -122,7 +122,7 @@ export class Service {
 
   /** One writing of the round, or null when the model answered with something unusable: worth a new try, unlike a failed call. */
   private async write(u: User, question: string, timeoutMs: number, recipe?: string): Promise<Generated | null> {
-    return this.callModel(u, generateMessages(question, recipe), timeoutMs, this.d.writer).then(parseGenerated).catch(orNull);
+    return this.callModel(u, generateMessages(question, recipe, randomInt(1, LAST_PLACE + 1)), timeoutMs, this.d.writer).then(parseGenerated).catch(orNull);
   }
 
   /**

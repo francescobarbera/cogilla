@@ -43,3 +43,5 @@ export const ROUND_ATTEMPTS = 3;
 export const MIN_SENTENCES = 3;
 /** How many drafts the chooser reads in one call. */
 export const CHOICE_SIZE = 4;
+/** The planted sentence is asked for at a random index from 1 to this one: the first sentence answers the question, and it is true. */
+export const LAST_PLACE = 5;
