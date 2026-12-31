@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { checkMessages, defenceMessages, generateMessages, parseCheck, parseDefence, parseGenerated, tipMessages } from "../src/prompts.js";
+import { checkMessages, defenceMessages, generateMessages, parseCheck, parseDefence, parseGenerated, parseVerify, tipMessages, verifyMessages } from "../src/prompts.js";
 import { parseJsonObject } from "../src/openrouter.js";
 import type { Exercise } from "../src/exercise.js";
-import { GALILEO } from "./helpers.js";
+import { GALILEO, SUN } from "./helpers.js";
 
 const ex: Exercise = { id: "x", jti: "j", question: "Q", sentences: GALILEO.sentences, errors: GALILEO.errors as Exercise["errors"], tip: "t", contested: {} };
 
@@ -22,6 +22,41 @@ describe("generate output validation", () => {
     expect(() => parseGenerated({ status: "whatever" })).toThrow();
     expect(() => parseJsonObject("not json")).toThrow();
     expect(parseJsonObject("```json\n{\"a\":1}\n```")).toEqual({ a: 1 });
+  });
+});
+
+describe("fact check of a round", () => {
+  const planted = SUN.errors as Exercise["errors"];
+  const verdict = (a: string, b: string, valid?: unknown) => ({ checks: [{ id: 0, verdetto: a }, { id: 1, verdetto: b, correzione_valida: valid }] });
+  const faults = (raw: unknown) => parseVerify(raw, SUN.sentences, planted);
+  it("accepts a planted error only when the sentence is surely false and the explanation holds", () => {
+    expect(faults(verdict("vera", "falsa", true))).toEqual({ falseErrors: 0, hiddenErrors: 0 });
+    for (const bad of [verdict("vera", "vera", false), verdict("vera", "incerta", true), verdict("vera", "falsa", false), verdict("vera", "falsa")])
+      expect(faults(bad)).toEqual({ falseErrors: 1, hiddenErrors: 0 });
+  });
+  it("a sentence that was not planted only has to be not false", () => {
+    expect(faults(verdict("incerta", "falsa", true)).hiddenErrors).toBe(0);
+    expect(faults(verdict("falsa", "falsa", true)).hiddenErrors).toBe(1);
+  });
+  it("a missing sentence or an unknown verdict is a failure, never a pass", () => {
+    for (const bad of [null, {}, { checks: [null] }, { checks: [{ id: 1, verdetto: "falsa", correzione_valida: true }] }, verdict("boh", "falsa", true)]) expect(() => faults(bad)).toThrow();
+  });
+  it("sends every sentence, and the explanation as a correction that may be wrong", () => {
+    const [sys, user] = verifyMessages(SUN.sentences, planted);
+    for (const s of SUN.sentences) expect(user!.content).toContain(s);
+    expect(user!.content).toContain(planted[0]!.truth);
+    expect(user!.content).not.toContain("trick");
+    expect(sys!.content).not.toMatch(/voluti|apposta/);
+  });
+});
+
+describe("tip", () => {
+  it("is about the missed errors, or about all of them when none was missed", () => {
+    const missed = tipMessages(ex, [3])[1]!.content;
+    expect(missed).toContain(ex.errors[1]!.truth);
+    expect(missed).not.toContain(ex.errors[0]!.truth);
+    const none = tipMessages(ex, [])[1]!.content;
+    for (const e of ex.errors) expect(none).toContain(e.truth);
   });
 });
 
@@ -72,7 +107,7 @@ describe("prompt-injection resistance", () => {
 
 describe("voice (copy review 12/11/2026)", () => {
   it("generate, defence and tip prompts tell the model to use tu", () => {
-    const prompts = [generateMessages("Q")[0]!, defenceMessages(ex, [{ sentence: 0, objection: "a", attempt: 1 }])[0]!, tipMessages(ex, ["cifra"], [])[0]!];
+    const prompts = [generateMessages("Q")[0]!, defenceMessages(ex, [{ sentence: 0, objection: "a", attempt: 1 }])[0]!, tipMessages(ex, [2])[0]!];
     for (const p of prompts) expect(p.content).toContain("Dai del tu all'utente.");
   });
   it("asks for the truth text in the present tense", () => {

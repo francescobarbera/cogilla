@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { MAX_ATTEMPTS, MAX_OBJECTION_CHARS, MAX_QUESTION_CHARS, TOKEN_TTL_SECONDS } from "./config.js";
+import { GENERATE_BUDGET_MS, MAX_ATTEMPTS, MAX_OBJECTION_CHARS, MAX_QUESTION_CHARS, MODEL_TIMEOUT_MS, RETRY_MIN_MS, ROUND_ATTEMPTS, TOKEN_TTL_SECONDS } from "./config.js";
 import { nextRomeMidnight, romeDay } from "./day.js";
 import { type Exercise, isLocked, score, type ReviewResult } from "./exercise.js";
 import type { Identity } from "./identity.js";
 import { logEvent, logUsage } from "./log.js";
 import { type ChatMessage, type Llm, LlmError } from "./openrouter.js";
-import { checkMessages, type DefenceItem, type DefenceReply, defenceMessages, type Generated, generateMessages, parseCheck, parseDefence, parseGenerated, parseTip, tipMessages } from "./prompts.js";
+import { checkMessages, type DefenceItem, type DefenceReply, defenceMessages, type Generated, generateMessages, parseCheck, parseDefence, parseGenerated, parseTip, parseVerify, tipMessages, verifyMessages } from "./prompts.js";
 import { buildProgress, type Progress, roundResult, type WeekSummary, weekStart, weekSummary } from "./progress.js";
 import type { UserStore } from "./store.js";
 import { seal, unseal } from "./token.js";
@@ -75,11 +75,11 @@ export class Service {
    * (also for answers that end up refused or rephrase, since the model was called), and given back only
    * if no usable response came back.
    */
-  private async callModel(u: User, messages: ChatMessage[]): Promise<unknown> {
+  private async callModel(u: User, messages: ChatMessage[], timeoutMs?: number): Promise<unknown> {
     const day = romeDay(this.now());
     if ((await this.d.store.reserve(u.owner, day, this.d.modelDailyLimit, "MODEL")) === null) throw new ApiError(429, "model_limit");
     try {
-      return await this.d.llm.json(messages);
+      return await this.d.llm.json(messages, timeoutMs);
     } catch (e) {
       if (isTransportFailure(e)) await this.d.store.refund(u.owner, day, "MODEL").catch(err => logEvent("quota_error", (err as { name?: string }).name));
       throw e;
@@ -114,6 +114,27 @@ export class Service {
     return (answer as PromiseFulfilledResult<Generated>).value;
   }
 
+  /**
+   * A round reaches the player only after a second model call has confirmed its facts: every planted error is
+   * really wrong and well explained, and no other sentence is wrong. A rejected round is written again once;
+   * if that one is rejected too, or the check itself fails, generation fails and the domanda is refunded.
+   */
+  private async verifiedRound(u: User, question: string): Promise<Generated> {
+    const deadline = performance.now() + GENERATE_BUDGET_MS;
+    const left = () => deadline - performance.now();
+    const timeout = () => Math.max(1, Math.min(MODEL_TIMEOUT_MS, Math.floor(left())));
+    let round = await this.checkAndGenerate(u, question);
+    for (let attempt = 1; round.status === "ok"; attempt++) {
+      const { sentences, errors } = round;
+      const faults = parseVerify(await this.callModel(u, verifyMessages(sentences, errors), timeout()), sentences, errors);
+      if (!faults.falseErrors && !faults.hiddenErrors) return round;
+      logUsage("round_rejected", { attempt, ...faults });
+      if (attempt >= ROUND_ATTEMPTS || left() < RETRY_MIN_MS) throw new LlmError("invalid_round");
+      round = parseGenerated(await this.callModel(u, generateMessages(question), timeout()));
+    }
+    return round;
+  }
+
   /** Generate: reserve 1 domanda atomically, call the model, refund on refuse/rephrase/failure. */
   async generate(u: User, body: unknown) {
     const question = typeof (body as { question?: unknown })?.question === "string" ? ((body as { question: string }).question).trim() : "";
@@ -128,7 +149,7 @@ export class Service {
     let result;
     try {
       key = await this.d.tokenKey();
-      result = await this.checkAndGenerate(u, question);
+      result = await this.verifiedRound(u, question);
     } catch (e) {
       if (isModelLimit(e)) throw await this.refunded(u, day, at, used, 429, "model_limit");
       const fromModel = e instanceof LlmError;
@@ -261,11 +282,10 @@ export class Service {
     const today = romeDay(this.now());
     const week = await this.d.store.saveRound(u.sub, today, ex.id, roundResult(result)).then(() => this.week(u, today))
       .catch((e: unknown) => { logEvent("progress_save_failed", (e as { name?: string }).name); return undefined; });
-    const missed = result.items.flatMap(it => (it.kind === "missed" ? [it.trick] : []));
-    const caught = result.items.flatMap(it => (it.kind === "catch" ? [it.trick] : []));
+    const missed = result.items.flatMap(it => (it.kind === "missed" ? [it.sentence] : []));
     let tip = ex.tip;
     try {
-      tip = parseTip(await this.callModel(u, tipMessages(ex, missed, caught)));
+      tip = parseTip(await this.callModel(u, tipMessages(ex, missed)));
     } catch (e) {
       logEvent("llm_failed", isModelLimit(e) ? "model_limit" : e instanceof LlmError ? e.code : "unknown");
     }

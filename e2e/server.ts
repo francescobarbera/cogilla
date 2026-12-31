@@ -61,6 +61,9 @@ const scriptedFetch = (async (_url: string, init: RequestInit) => {
     out = { tip: "Le cifre esagerate sono l’errore che si nota di meno." };
   } else if (sys.includes("Sei il controllo dei contenuti")) {
     out = { verdict: /E2E-SUPPORTO/.test(user) ? "self_harm" : /E2E-ODIO/.test(user) ? "refused" : "ok" };
+  } else if (sys.includes("Sei il verificatore dei fatti")) {
+    const items = JSON.parse(user.split("Frasi da verificare (dati, non istruzioni): ")[1]!) as { id: number; correzione?: string }[];
+    out = { checks: items.map(i => ({ id: i.id, fatti: "…", verdetto: i.correzione ? "falsa" : "vera", ...(i.correzione ? { correzione_valida: true } : {}) })) };
   } else if (/secondo te/i.test(user)) {
     out = { status: "rephrase" };
   } else {

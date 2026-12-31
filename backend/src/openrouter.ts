@@ -5,7 +5,7 @@ export interface ChatMessage { role: "system" | "user"; content: string }
 
 export interface Llm {
   /** Returns the parsed JSON object produced by the model. Throws LlmError on any failure. */
-  json(messages: ChatMessage[]): Promise<unknown>;
+  json(messages: ChatMessage[], timeoutMs?: number): Promise<unknown>;
 }
 
 export class LlmError extends Error {
@@ -28,17 +28,17 @@ export class OpenRouterClient implements Llm {
   }
 
   /** Logs how long the call took, answered or not, and the tokens it used when OpenRouter reports them. */
-  async json(messages: ChatMessage[]): Promise<unknown> {
+  async json(messages: ChatMessage[], timeoutMs = this.o.timeoutMs ?? 20_000): Promise<unknown> {
     const started = performance.now();
     const usage: Usage = {};
     try {
-      return await this.call(messages, usage);
+      return await this.call(messages, usage, timeoutMs);
     } finally {
       logUsage("ai_call", { ms: Math.round(performance.now() - started), tokensIn: usage.prompt_tokens, tokensOut: usage.completion_tokens });
     }
   }
 
-  private async call(messages: ChatMessage[], usage: Usage): Promise<unknown> {
+  private async call(messages: ChatMessage[], usage: Usage, timeoutMs: number): Promise<unknown> {
     const f = this.o.fetchFn ?? fetch;
     let res: Response;
     try {
@@ -58,7 +58,7 @@ export class OpenRouterClient implements Llm {
           // Reasoning off: with it on, Claude Haiku 5.5 spent all 1200 tokens reasoning and returned no JSON (#3).
           reasoning: { effort: "none" }
         }),
-        signal: AbortSignal.timeout(this.o.timeoutMs ?? 20_000)
+        signal: AbortSignal.timeout(timeoutMs)
       });
     } catch {
       throw new LlmError("network");

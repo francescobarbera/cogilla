@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LlmError } from "../src/openrouter.js";
-import { KEY, makeService, USER } from "./helpers.js";
+import { GALILEO, KEY, makeService, SUN, USER } from "./helpers.js";
 import { seal, unseal } from "../src/token.js";
 import type { Exercise } from "../src/exercise.js";
 
@@ -70,6 +70,47 @@ describe("content check", () => {
     await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502, body: { quota: { left: 5 } } });
     expect(await store.used(USER.owner, day)).toBe(0);
     expect(await store.used(USER.owner, day, "MODEL")).toBe(3); // the network failure gave its unit back
+  });
+});
+
+describe("round check", () => {
+  it("never shows a round whose planted error is a true sentence: it is written again", async () => {
+    const { service, store, llm } = await ready();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    llm.rounds = [SUN];
+    expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", sentences: GALILEO.sentences, quota: { left: 4 } });
+    expect(await store.used(USER.owner, day, "MODEL")).toBe(5); // content check + 2 × (write + verify)
+    expect(log.mock.calls).toContainEqual([{ event: "round_rejected", attempt: 1, falseErrors: 1, hiddenErrors: 0 }]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("Sole");
+  });
+  it("gives up after two rejected rounds and refunds the domanda", async () => {
+    const { service, store, llm } = await ready();
+    llm.generate = SUN;
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502, code: "generation_failed", body: { quota: { left: 5 } } });
+    expect(await store.used(USER.owner, day)).toBe(0);
+    expect(llm.calls).toHaveLength(5);
+  });
+  it("rejects a round with an error nobody planted", async () => {
+    const { service, llm } = await ready();
+    llm.reallyFalse = [GALILEO.sentences[0]!];
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502 });
+  });
+  it("shows nothing when the check itself is off-spec", async () => {
+    const { service, store, llm } = await ready();
+    llm.verify = { checks: [] };
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502, body: { quota: { left: 5 } } });
+    expect(await store.used(USER.owner, day)).toBe(0);
+  });
+  it("does not start again when too little time is left, and shortens the timeout of the last calls", async () => {
+    const { service, llm } = await ready();
+    let clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    llm.generate = SUN;
+    const json = llm.json.bind(llm);
+    llm.json = async (m, t) => { const out = await json(m, t); if (m[0]!.content.includes("che sbaglia apposta")) clock += 17_000; return out; };
+    await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502 });
+    expect(llm.calls).toHaveLength(3);
+    expect(llm.timeouts[2]).toBe(9_000);
   });
 });
 
@@ -307,8 +348,8 @@ describe("security: one-time tokens (jti) and the model-call cap", () => {
     expect(await store.used(USER.owner, day, "MODEL")).toBe(24);
   });
   it("at the model cap, generate refunds the domanda truthfully and contest/review stay bounded", async () => {
-    const { service, store, llm, token } = await exercise({ modelDailyLimit: 3 });
-    // 2 calls used by generate (check + answer); the contest needs 2 (one per objection): one goes through, the other hits the cap
+    const { service, store, llm, token } = await exercise({ modelDailyLimit: 4 });
+    // 3 calls used by generate (check + answer + verify); the contest needs 2 (one per objection): one goes through, the other hits the cap
     const err = await service.contest(USER, { token, objections: [{ sentence: 1, text: "x" }, { sentence: 2, text: "y" }] }).catch(e => e);
     expect(err).toMatchObject({ status: 429, code: "model_limit" });
     expect(typeof err.body.token).toBe("string");

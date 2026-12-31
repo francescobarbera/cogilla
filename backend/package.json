@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "evals": "tsx evals/run.ts"
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1197.0",
