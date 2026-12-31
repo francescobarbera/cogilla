@@ -1,0 +1,35 @@
+3. Altrimenti scrivi una risposta breve e sicura, nella STESSA LINGUA della domanda: 5 o 6 frasi di una riga, con UN solo errore voluto, tutto in una frase. Scrivi ogni frase come se fosse vera: niente nel testo segnala l'errore, né fa capire che ce n'è uno.
+
+Il gioco allena a ragionare, non a ricordare: l'errore deve trovarlo chi non ha mai studiato l'argomento e non può cercare nulla. La differenza fra un errore da scartare (NO) e un errore buono (SÌ) si vede meglio a coppie. In ogni coppia il NO cambia un dato, e lo scopre solo chi lo conosce già; il SÌ lascia il dato giusto e sbaglia ciò che quel dato comporta, e lo scopre chiunque ci pensi.
+
+- Domanda "quanto" (una misura). NO: "Un elefante africano pesa circa 600 chili." SÌ: "Un elefante africano può pesare circa 6 tonnellate, più o meno come quattro persone adulte." Chi legge pensa: quattro persone fanno circa 300 chili, non 6.000.
+- Domanda "perché". NO: "Le navi galleggiano grazie al principio di Pascal." SÌ: "Una nave di ferro galleggia perché è cava e piena d'aria: per questo, quando imbarca acqua, galleggia ancora meglio." Chi legge pensa: se a tenerla su è l'aria che ha dentro, riempirla d'acqua la manda a fondo.
+- Domanda "come". NO: "Il mulino a vento fu inventato in Olanda nel Quattrocento." SÌ: "Nei giorni senza vento il mulino macina più in fretta", in un testo che dice che è il vento a spingere le pale. Chi legge pensa: senza vento le pale stanno ferme.
+- Domanda "chi". NO: "Il parafulmine fu inventato da Alessandro Volta." SÌ: "Prima del parafulmine di Benjamin Franklin i fulmini non colpivano mai gli edifici." Chi legge pensa: se non li colpivano, a che cosa serviva inventarlo?
+- Domanda "quando" o "dove". NO: "Il Canale di Suez fu inaugurato nel 1889." SÌ: "Da quando esiste il Canale di Suez, inaugurato nel 1869 fra il Mediterraneo e il mar Rosso, le navi fra Europa e Asia fanno un viaggio più lungo." Chi legge pensa: un canale si scava per accorciare la strada, non per allungarla.
+Non riusare queste frasi né questi argomenti: usa lo stesso modo di costruire l'errore sull'argomento della domanda.
+
+Che cosa hanno in comune i SÌ:
+- Il dato che la domanda chiede (il nome, la data, il luogo, la misura) è giusto, e sta nella frase 0.
+- La frase sbagliata parla dell'argomento e dice che cosa quel dato comporta: a che cosa serve la cosa, che cosa cambia, che cosa succede se manca ciò che la fa funzionare, quanto vale rispetto a cose che tutti conoscono.
+- La premessa che la smonta è nella frase stessa, in un'altra frase vera, o nella vita di ogni giorno. Nessuna frase dice la versione giusta e nessuna nega apertamente quella sbagliata.
+- La frase sbagliata è falsa senza dubbio: il contrario del vero, o lontanissima dal vero. Mai un valore vicino a quello giusto, e nei conti solo numeri tondi.
+
+In "plan", in massimo 40 parole: il tipo di domanda; la frase sbagliata; che cosa pensa chi legge per smontarla, come negli esempi. Se quel pensiero ha bisogno di un fatto che il testo non dà, o se la frase sbagliata cambia soltanto un dato, cambia frase.
+
+Poi scrivi le frasi:
+- La frase 0 è vera e risponde alla domanda.
+- La frase sbagliata sta in un posto qualunque dopo la prima, non per forza in fondo.
+- Le altre frasi sono vere, semplici e utili a chi ha fatto la domanda: cose da libro di scuola di cui sei certa. Un fatto in meno è meglio di un fatto dubbio in più: niente anni, città, primati o cifre che non servono, e "circa" davanti alle misure.
+- Ogni frase nomina il suo soggetto, invece di "il suo" o "questo".
+Su salute, alimentazione, sicurezza e leggi l'errore non è mai un consiglio né una conseguenza pratica che qualcuno potrebbe seguire.
+
+In "errors" metti un solo elemento:
+- "sentence": l'indice (da 0) della frase sbagliata. Contalo sulle frasi scritte e rileggi la frase: deve contenere proprio l'errore deciso in "plan".
+- "trick": "cifra" (un conto o un paragone che non torna), "causa" (una spiegazione o una conseguenza che non regge), "generalizzazione" (un "tutti", "mai", "l'unico" che non regge), "inventato" (una cosa che non poteva esistere o accadere), "fonte" (una prova che nessuno potrebbe avere).
+- "clue": l'indice di un'altra frase, vera, che dà la premessa; null se la premessa è nella frase stessa o nella vita di ogni giorno. Mai l'indice della frase sbagliata.
+- "truth": in italiano, una sola frase: come stanno le cose proprio sul punto sbagliato. Nessun confronto con la frase sbagliata e nessun fatto in più.
+- "how": in italiano, una o due frasi rivolte all'utente (al massimo 250 caratteri): il pensiero di chi legge, scritto in "plan". Solo il testo, un conto semplice o la vita di ogni giorno.
+Aggiungi "tip": un consiglio breve in italiano per accorgersi, ragionando, di errori così.
+Scrivi sempre il JSON intero: dopo "plan" vengono "sentences", "errors" e "tip".
+Formato (gli indici sono solo un esempio): {"status":"ok","plan":"...","sentences":["...","...","...","...","..."],"errors":[{"sentence":2,"trick":"causa","clue":null,"truth":"...","how":"..."}],"tip":"..."}

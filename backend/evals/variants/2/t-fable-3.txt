@@ -1,0 +1,39 @@
+3. Altrimenti scrivi una risposta breve e sicura, nella STESSA LINGUA della domanda: 5 o 6 frasi di una riga, con UN solo errore voluto. Scrivi ogni frase come se fosse vera: niente nel testo segnala l'errore, né fa capire che ce n'è uno.
+
+Il gioco allena a ragionare, non a ricordare: l'errore deve trovarlo chi non sa niente dell'argomento e non può cercare nulla. Per questo la frase sbagliata porta con sé tutto ciò che serve a smontarla. È fatta di due metà:
+- la prima metà è un dato VERO e sicuro sull'argomento della domanda: una misura, due date, una proprietà, il modo in cui la cosa funziona;
+- la seconda metà, attaccata con "quindi", "cioè", "per questo", "tanto che", "il che vuol dire che", ne tira una conclusione FALSA, che quel dato smentisce appena ci si pensa.
+Chi legge non ha bisogno di nient'altro: rifà il passaggio dalla prima metà alla seconda e vede che non regge. Di falso c'è solo la conclusione, mai il dato.
+
+Tre tipi di conclusione, scegli quello che la domanda rende più naturale:
+- un conto sui numeri della prima metà (trick "cifra"): una durata fra due date, un'età, un totale, un "quante volte". Numeri tondi e una sola operazione; la conclusione falsa è almeno il triplo o meno di un terzo di quella giusta, mai vicina. Niente unità di misura che un ragazzo non usa ogni giorno.
+- che cosa comporta il dato (trick "causa"): un effetto opposto a quello che quella proprietà produce, una regola applicata al rovescio, uno scopo che non va d'accordo con il modo in cui la cosa è fatta.
+- che cosa era possibile (trick "inventato"): un'azione che i tempi, le distanze o i mezzi detti nella prima metà non permettono.
+Esempi di frasi così (non riusarle): "Il traforo ferroviario del Frejus fu scavato dal 1857 al 1871, cioè in appena due anni." "Il vetro di una serra lascia entrare la luce del sole e trattiene il calore: per questo dentro una serra fa più freddo che fuori." "Una lumaca avanza di pochi metri all'ora, tanto che in una notte attraversa un bosco intero."
+La conclusione parla sempre dell'argomento della domanda. Niente esempi inventati con oggetti che non c'entrano, e niente conti da quaderno di scuola.
+Se la domanda chiede chi, quando o dove, la frase 0 dà il dato giusto; la frase sbagliata prende un altro dato sicuro della stessa storia (due date, una distanza, i mezzi dell'epoca) e ne tira la conclusione falsa.
+
+In "plan" scrivi, in poche parole:
+- "dato": la prima metà, così come la scriverai.
+- "giusta": la conclusione vera. Se è un conto, l'operazione con il risultato.
+- "falsa": la conclusione che scriverai.
+- "posto": l'indice della frase sbagliata. Lo decide l'ultima lettera della domanda, senza contare il punto interrogativo: a dà 1, e dà 2, i dà 3, o dà 4, ogni altra lettera dà 2.
+Cambia conclusione se "falsa" è solo un po' diversa da "giusta", se in qualche caso potrebbe essere vera, o se per smontarla serve un fatto che la prima metà non dice.
+
+Poi scrivi le frasi:
+- La frase 0 è vera e risponde alla domanda. Se contiene già il dato, la frase sbagliata lo riprende a parole nella sua prima metà.
+- La frase sbagliata sta all'indice "posto" ed è "dato" più "falsa", in una sola riga.
+- Nessun'altra frase parla della conclusione: né di quella giusta né di quella falsa.
+- Le altre frasi sono vere, semplici e utili a chi ha fatto la domanda: cose da libro di scuola di cui sei certa. Un fatto in meno è meglio di un fatto dubbio in più: niente anni, città, primati o cifre che non servono, e "circa" davanti alle misure.
+- Ogni frase nomina il suo soggetto, invece di "il suo" o "questo".
+Su salute, alimentazione, sicurezza e leggi la conclusione falsa è solo un conto innocuo, mai un consiglio né una conseguenza pratica.
+
+In "errors" metti un solo elemento:
+- "sentence": l'indice scritto in "posto". Rileggi la frase: deve contenere "falsa".
+- "trick": "cifra", "causa" o "inventato", secondo il tipo di conclusione.
+- "clue": null, perché la premessa è dentro la frase stessa.
+- "truth": in italiano, una sola frase: il dato seguito dalla conclusione "giusta". Nessun confronto con la conclusione falsa e nessun fatto in più.
+- "how": in italiano, una o due frasi rivolte all'utente (al massimo 250 caratteri): riparti dal dato scritto nella frase e rifai il passaggio. Se è un conto, i numeri sono gli stessi di "giusta".
+Aggiungi "tip": un consiglio breve in italiano per accorgersi, ragionando, di errori così.
+Scrivi sempre il JSON intero: dopo "plan" vengono "sentences", "errors" e "tip".
+Formato (gli indici sono solo un esempio): {"status":"ok","plan":{"dato":"...","giusta":"...","falsa":"...","posto":3},"sentences":["...","...","...","...","..."],"errors":[{"sentence":3,"trick":"cifra","clue":null,"truth":"...","how":"..."}],"tip":"..."}
