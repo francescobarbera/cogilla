@@ -20,10 +20,10 @@ variable "sign_in_prefix" {
   default     = "cogilla"
 }
 
-variable "openrouter_monthly_usd" {
-  description = "The most the app can spend on AI in a month."
+variable "openrouter_daily_usd" {
+  description = "The most the app can spend on AI in a day. When it is reached, the AI stops until midnight UTC."
   type        = number
-  default     = 10
+  default     = 5
 }
 
 variable "google_client_id" {

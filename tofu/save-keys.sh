@@ -27,7 +27,7 @@ for path in "${names[@]}"; do
   fi
   # Through standard input: a value written on the command line would be visible to other programs.
   printf '%s' "$value" |
-    jq -Rs --arg name "/cogilla/$path" '{Name: $name, Value: ., Type: "SecureString", Overwrite: true}' |
-    aws ssm put-parameter --region "$region" --cli-input-json file:///dev/stdin >/dev/null
+    aws ssm put-parameter --region "$region" --name "/cogilla/$path" --type SecureString --overwrite \
+      --value file:///dev/stdin >/dev/null
   echo "$name: saved"
 done

@@ -10,7 +10,7 @@ What Cogilla needs to run, so that it can be rebuilt from code:
 | `keys.tf`, `save-keys.sh` | The keys created by hand: where they are kept and how they are read |
 | `data.tf` | The database with its backups, and the key that seals the rounds in progress |
 | `sign-in.tf`, `google.tf` | Sign-in with Google |
-| `openrouter.tf` | OpenRouter workspace, key and monthly limit |
+| `openrouter.tf` | OpenRouter workspace, key and daily limit |
 | `monitoring.tf` | Dashboard and email alarms |
 
 The parts that give power over the rest are in the owner's private `infrastructure` repository, and change only from the owner's computer: the AWS accounts and people, what GitHub may do, the limit on the permissions created here (`cogilla-boundary`), and Porkbun.
@@ -42,8 +42,8 @@ These are created by hand, then saved with `./save-keys.sh`:
 
 | Name | Where to create it | What it needs |
 |---|---|---|
-| `/cogilla/keys/cloudflare` | Cloudflare, My Profile, API Tokens | Zone Edit and DNS Edit, only on this domain |
-| `/cogilla/keys/openrouter` | OpenRouter, the Cogilla workspace, Keys, Management keys | Custom access: Read & Write on API keys and Workspaces. To build from zero there is no workspace yet: create it in the account's settings instead |
+| `/cogilla/keys/cloudflare` | Cloudflare, Access management, Account API tokens | Zone Edit and DNS Edit, only on this domain |
+| `/cogilla/keys/openrouter` | openrouter.ai/settings/management-keys | Custom access: Read & Write on API keys and Workspaces. It works on every workspace of the account: only organizations can limit it to one |
 | `/cogilla/keys/google-client-secret` | Google, see "By hand" | |
 | `/cogilla/owner/porkbun-api-key`, `/cogilla/owner/porkbun-secret-key` | porkbun.com/account/api | Permissions `read` and `domains`, only on this domain. Turn on API access in the domain's settings. Read only by the private repository, never by GitHub |
 
