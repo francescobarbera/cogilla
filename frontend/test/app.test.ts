@@ -308,6 +308,7 @@ describe("what Cogilla is", () => {
     expect($$(".about h3")).toHaveLength(4);
     expect($(".about h3")!.textContent).toBe("Perché un’AI sbaglia");
     expect(onLanding).toContain("allucinazioni");
+    expect(onLanding).toContain(it_["review.how"] + it_["about.review.how"]);
     document.documentElement.scrollTop = 5000;
     $(".foot [data-act=about]")!.click();
     expect(document.documentElement.scrollTop).toBe(0);
