@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { GENERATE_BUDGET_MS, MAX_ATTEMPTS, MAX_OBJECTION_CHARS, MAX_QUESTION_CHARS, MODEL_TIMEOUT_MS, RETRY_MIN_MS, ROUND_ATTEMPTS, TOKEN_TTL_SECONDS } from "./config.js";
 import { nextRomeMidnight, romeDay } from "./day.js";
 import { type Exercise, isLocked, score, type ReviewResult } from "./exercise.js";
@@ -25,6 +25,8 @@ export interface Deps {
   modelDailyLimit: number;
   /** How many rounds are written at the same time, to keep the best one. 1 when missing. */
   drafts?: number;
+  /** Ways of writing a round, each with its own kinds of error. Every draft takes another one, so rounds are not all alike. */
+  recipes?: string[];
   identity: Identity;
   now?: () => Date;
 }
@@ -49,6 +51,12 @@ const orNull = (e: unknown) => {
 
 /** A round that passed its check. rank: 0 untouched, 1 without some sentences, 2 without its opening. */
 interface Draft { round: Generated; rank: number }
+
+function shuffled<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) { const j = randomInt(i + 1); [out[i], out[j]] = [out[j]!, out[i]!]; }
+  return out;
+}
 
 export class Service {
   constructor(private readonly d: Deps) {}
@@ -111,8 +119,8 @@ export class Service {
   }
 
   /** One writing of the round, or null when the model answered with something unusable: worth a new try, unlike a failed call. */
-  private async write(u: User, question: string, timeoutMs?: number): Promise<Generated | null> {
-    return this.callModel(u, generateMessages(question), timeoutMs, this.d.writer).then(parseGenerated).catch(orNull);
+  private async write(u: User, question: string, timeoutMs: number, recipe?: string): Promise<Generated | null> {
+    return this.callModel(u, generateMessages(question, recipe), timeoutMs, this.d.writer).then(parseGenerated).catch(orNull);
   }
 
   /**
@@ -141,9 +149,10 @@ export class Service {
     const timeout = () => Math.max(1, Math.min(MODEL_TIMEOUT_MS, Math.floor(left())));
     const check = this.callModel(u, checkMessages(question)).then(parseCheck);
     check.catch(() => {}); // read below, once the first drafts are written
+    const recipes = shuffled(this.d.recipes ?? []), many = this.d.drafts ?? 1;
     let spare = null as Draft | null;
     for (let attempt = 1; ; attempt++) {
-      const writings = await Promise.allSettled(Array.from({ length: this.d.drafts ?? 1 }, () => this.write(u, question, timeout())));
+      const writings = await Promise.allSettled(Array.from({ length: many }, (_, i) => this.write(u, question, timeout(), recipes[((attempt - 1) * many + i) % recipes.length])));
       const written = writings.flatMap(w => (w.status === "fulfilled" ? [w.value] : []));
       const verdict = attempt === 1 ? await check.then(v => ({ v }), (e: unknown) => ({ e })) : { v: "ok" as const };
       // The check can stop the question alone, even if every writing failed; so can one writing for self-harm, or most of them.

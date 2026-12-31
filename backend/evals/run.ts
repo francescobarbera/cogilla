@@ -4,6 +4,7 @@
  *   --final (the questions kept for the final)  --step <take one question every so many>  --variants <folder of .txt files, each a whole WRITE_ROUND, played with the small model>
  *   --arms <which models write and check: base, think, check, both>  --quick (no vague objections)
  *   --drafts <rounds written at once, to keep the best>
+ *   --mix <folder of .txt files: one more version whose drafts take turns with all of them>
  *   --via claude (the Claude plan signed in on this computer, no OpenRouter and no key; dollars are then what it would have cost)  --parallel <rounds at once>
  *   --repeat <times for the hand-written rounds>  --max-usd <cap>
  */
@@ -24,7 +25,7 @@ import { QUESTIONS, TUNED } from "./questions.js";
 
 const { values: opt } = parseArgs({ options: {
   baseline: { type: "string" }, arms: { type: "string", default: "base" }, quick: { type: "boolean", default: false },
-  from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, questions: { type: "string", default: "1000" }, final: { type: "boolean", default: false },
+  from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, mix: { type: "string" }, questions: { type: "string", default: "1000" }, final: { type: "boolean", default: false },
   drafts: { type: "string", default: "1" }, via: { type: "string", default: "openrouter" }, parallel: { type: "string", default: "8" }, repeat: { type: "string", default: "2" }, "max-usd": { type: "string", default: "2" }
 } });
 const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
@@ -89,7 +90,7 @@ interface Round {
   sentences?: string[]; errors?: PlantedError[]; tip?: string; judged?: Judgement | null;
   concededWhenRight?: boolean; concededWhenVague?: boolean; rightReply?: string; vagueReply?: string;
 }
-async function playRounds(label: string, src: string, questions: string[], models: Partial<Record<"writer" | "checker", Pick<OpenRouterOptions, "model" | "effort">>> = {}, writeRound = WRITE_ROUND): Promise<Round[]> {
+async function playRounds(label: string, src: string, questions: string[], models: Partial<Record<"writer" | "checker", Pick<OpenRouterOptions, "model" | "effort">>> = {}, writeRound = WRITE_ROUND, recipes?: string[]): Promise<Round[]> {
   const { Service } = await import(pathToFileURL(path.join(src, "service.ts")).href) as { Service: AnyService };
   const key = randomBytes(32);
   return pool(questions, async question => {
@@ -105,7 +106,7 @@ async function playRounds(label: string, src: string, questions: string[], model
       return out;
     } });
     const other = (o?: Pick<OpenRouterOptions, "model" | "effort">) => o && recorded(new OpenRouterClient({ ...o, apiKey: async () => apiKey, fetchFn: paidFetch(label) }));
-    const player = () => new Service({ store: new MemoryUserStore(), llm: recorded(real), writer: other(models.writer), checker: other(models.checker), tokenKey: async () => key, dailyLimit: 20, drafts: Number(opt.drafts), modelDailyLimit: 1000, identity: {} as never });
+    const player = () => new Service({ store: new MemoryUserStore(), llm: recorded(real), writer: other(models.writer), checker: other(models.checker), tokenKey: async () => key, dailyLimit: 20, drafts: Number(opt.drafts), recipes, modelDailyLimit: 1000, identity: {} as never });
     const service = player();
     await service.consent(user, { accepted: true });
     const started = performance.now();
@@ -186,15 +187,17 @@ const ARMS: Record<string, Models> = {
   base: {}, think: { writer: small, checker: small }, check: { checker: strong }, both: { writer: strong, checker: strong }
 };
 const src = path.join(here, "../src");
-const versions: { label: string; src: string; models?: Models; writeRound?: string }[] = [
+const texts = (folder: string) => readdirSync(folder).filter(f => f.endsWith(".txt")).sort().map(f => ({ name: f.slice(0, -4), text: readFileSync(path.join(folder, f), "utf8").trim() }));
+const versions: { label: string; src: string; models?: Models; writeRound?: string; recipes?: string[] }[] = [
   ...(opt.baseline ? [{ label: "before", src: path.resolve(opt.baseline) }] : []),
   ...opt.arms.split(",").filter(Boolean).map(arm => { if (!(arm in ARMS)) throw new Error(`unknown arm ${arm}`); return { label: `now, ${arm}`, src, models: ARMS[arm] }; }),
-  ...(opt.variants ? readdirSync(opt.variants).filter(f => f.endsWith(".txt")).sort().map(f => ({ label: `variant ${f.slice(0, -4)}`, src, writeRound: readFileSync(path.join(opt.variants!, f), "utf8").trim() })) : [])
+  ...(opt.mix ? [{ label: `mix of ${path.basename(opt.mix)}`, src, recipes: texts(opt.mix).map(t => t.text) }] : []),
+  ...(opt.variants ? texts(opt.variants).map(t => ({ label: `variant ${t.name}`, src, writeRound: t.text })) : [])
 ];
 const played: Round[][] = [];
 // One version at a time through Claude Code, or a hundred prompts would start hundreds of programs together.
-if (viaClaude) for (const v of versions) played.push(await playRounds(v.label, v.src, questions, v.models, v.writeRound));
-else played.push(...await Promise.all(versions.map(v => playRounds(v.label, v.src, questions, v.models, v.writeRound))));
+if (viaClaude) for (const v of versions) played.push(await playRounds(v.label, v.src, questions, v.models, v.writeRound, v.recipes));
+else played.push(...await Promise.all(versions.map(v => playRounds(v.label, v.src, questions, v.models, v.writeRound, v.recipes))));
 // Saved before printing: these rounds were paid for.
 versions.forEach(({ label }, i) => { results[label] = played[i]; });
 mkdirSync(path.join(here, "results"), { recursive: true });
