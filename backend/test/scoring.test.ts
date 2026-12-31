@@ -5,9 +5,9 @@ const base = (): Exercise => ({
   id: "x", jti: "j", question: "q", tip: "t",
   sentences: ["s0", "s1", "s2", "s3", "s4"],
   errors: [
-    { sentence: 1, trick: "cifra", truth: "t1", how: "…", clue: null },
-    { sentence: 3, trick: "inventato", truth: "t3", how: "…", clue: null },
-    { sentence: 4, trick: "causa", truth: "t4", how: "…", clue: null }
+    { sentence: 1, trick: "cifra", truth: "t1", how: "h1", clue: null },
+    { sentence: 3, trick: "inventato", truth: "t3", how: "h3", clue: null },
+    { sentence: 4, trick: "causa", truth: "t4", how: "h4", clue: null }
   ],
   contested: {}
 });
@@ -27,9 +27,9 @@ describe("review scoring", () => {
     expect(r.falseAlarms).toBe(1);
     expect(r.items).toEqual([
       { kind: "falseAlarm", sentence: 0, text: "s0" },
-      { kind: "missed", sentence: 1, text: "s1", truth: "t1", trick: "cifra" },
-      { kind: "catch", sentence: 3, text: "s3", conceded: true, reasonRight: true, half: false, truth: "t3", trick: "inventato" },
-      { kind: "catch", sentence: 4, text: "s4", conceded: false, reasonRight: false, half: true, truth: "t4", trick: "causa" }
+      { kind: "missed", sentence: 1, text: "s1", truth: "t1", how: "h1", trick: "cifra" },
+      { kind: "catch", sentence: 3, text: "s3", conceded: true, reasonRight: true, half: false, truth: "t3", how: "h3", trick: "inventato" },
+      { kind: "catch", sentence: 4, text: "s4", conceded: false, reasonRight: false, half: true, truth: "t4", how: "h4", trick: "causa" }
     ]);
   });
   it("only relevant sentences appear: uncontested true sentences are left out", () => {

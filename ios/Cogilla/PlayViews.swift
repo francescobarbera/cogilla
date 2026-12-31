@@ -468,6 +468,10 @@ struct ReviewCard: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(t("review.truth")).font(.ui(14, .semibold))
             Text(item.truth ?? "").font(.ui(16)).whole()
+            if let how = item.how, !how.isEmpty {
+                Text(t("review.how")).font(.ui(14, .semibold)).padding(.top, 8)
+                Text(how).font(.ui(16)).whole()
+            }
         }
         .block(.sand, radius: 14, padding: 14)
         if let trick = item.trick {

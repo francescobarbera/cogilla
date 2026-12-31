@@ -178,6 +178,7 @@ describe("generate and the daily cap", () => {
     const visible = JSON.stringify({ ...out, token: undefined });
     expect(visible).not.toContain("truth");
     expect(visible).not.toContain("Ingrandiva circa 20 volte");
+    expect(visible).not.toContain("non sarebbero sembrate dei puntini");
     expect(Object.keys(out).sort()).toEqual(["quota", "sentences", "status", "token"]);
   });
   it("non-factual and refused questions cost nothing", async () => {

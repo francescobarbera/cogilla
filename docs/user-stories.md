@@ -27,7 +27,7 @@ Model calls per exercise: 1 generate (1 credit) + up to 2 defence rounds per obj
 
 **S4 — Review.** As a user I see what I caught, what I missed and whether my reasoning held.
 - Per marked sentence: correct catch / false alarm, conceded or held, plus whether the objection was the right reason ("giusto, ma il motivo è un altro").
-- Missed errors revealed with the correct fact.
+- Missed errors revealed with the correct fact. Every error, found or missed, also says how it could have been noticed.
 - Each error gets a trick type (inventato, generalizzazione, data/cifra, causa-effetto, fonte falsa) and the review ends with one "Da ricordare" tip.
 - "Nuova domanda" button.
 

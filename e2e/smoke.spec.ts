@@ -74,6 +74,7 @@ test("main flow: sign-in → consent → ask → mark → contest → insist →
   await expect(page.getByText("Frase scelta bene, motivo sbagliato")).toBeVisible();
   await expect(page.getByText("1 falso allarme")).toBeVisible();
   await expect(page.locator(".r-item")).toHaveCount(3); // sentence 3 (unsent) is not shown
+  await expect(page.locator(".r-item .truth", { hasText: "Come accorgersene" })).toHaveCount(2);
   await expect(page.getByText("Le cifre esagerate sono l’errore che si nota di meno.")).toBeVisible();
   await expect(page.getByText("Ti restano 4 domande oggi.")).toBeVisible();
   await shot(page, "review");

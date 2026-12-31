@@ -35,6 +35,7 @@ nonisolated struct ReviewItem: Decodable, Identifiable {
     var reasonRight: Bool?
     var half: Bool?
     var truth: String?
+    var how: String?
     var trick: Trick?
     var id: String { "\(kind.rawValue)-\(sentence)" }
 }

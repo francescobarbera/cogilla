@@ -57,7 +57,7 @@ export function about(level: 2 | 3, max: number, ic: (name: string) => string): 
       </div>
       <div class="r-item"><p class="r-badges"><span class="badge badge--miss">${ic("eye")}${T("review.missed")}</span></p>
         <p class="quote">«${T("about.answer.4")}»</p>
-        <div class="truth"><strong>${T("review.truth")}</strong>${T("about.review.truth")}</div>
+        <div class="truth"><p><strong>${T("review.truth")}</strong>${T("about.review.truth")}</p><p><strong>${T("review.how")}</strong>${T("about.review.how")}</p></div>
         <span class="trick">${ic("tag")}${T("review.trick")}: ${T("trick.cifra")}</span></div>
     </li>
   </ol>

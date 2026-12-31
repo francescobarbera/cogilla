@@ -4,9 +4,9 @@ export interface Quota { left: number; max: number; resetAt: string }
 export type Trick = "inventato" | "generalizzazione" | "cifra" | "causa" | "fonte";
 export interface DefenceReply { sentence: number; concede: boolean; reply: string; attempt: number; closed: boolean }
 export type ReviewItem =
-  | { kind: "catch"; sentence: number; text: string; conceded: boolean; reasonRight: boolean; half: boolean; truth: string; trick: Trick }
+  | { kind: "catch"; sentence: number; text: string; conceded: boolean; reasonRight: boolean; half: boolean; truth: string; how?: string; trick: Trick }
   | { kind: "falseAlarm"; sentence: number; text: string }
-  | { kind: "missed"; sentence: number; text: string; truth: string; trick: Trick };
+  | { kind: "missed"; sentence: number; text: string; truth: string; how?: string; trick: Trick };
 /** The current week in short. Missing when the server could not read it. */
 export interface WeekSummary { played: number; goal: number; won: boolean }
 export interface Review { items: ReviewItem[]; found: number; total: number; falseAlarms: number; halves: number; tip: string; question: string; week?: WeekSummary }
