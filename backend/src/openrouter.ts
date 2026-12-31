@@ -15,6 +15,8 @@ export class LlmError extends Error {
 export interface OpenRouterOptions {
   apiKey: () => Promise<string>;
   model: string;
+  /** Lets the model think before it answers. Off when missing. */
+  effort?: "low" | "medium" | "high";
   fetchFn?: typeof fetch;
   timeoutMs?: number;
   endpoint?: string;
@@ -53,10 +55,11 @@ export class OpenRouterClient implements Llm {
           model: this.o.model,
           messages,
           temperature: 0.7,
-          max_tokens: 1200,
+          // Thinking counts as output, so it needs room of its own.
+          max_tokens: this.o.effort ? 6000 : 1800,
           response_format: { type: "json_object" },
-          // Reasoning off: with it on, Claude Haiku 5.5 spent all 1200 tokens reasoning and returned no JSON (#3).
-          reasoning: { effort: "none" }
+          // Off by default: with it on and 1200 tokens in all, Claude Haiku 5.5 spent them all reasoning and returned no JSON (#3).
+          reasoning: { effort: this.o.effort ?? "none" }
         }),
         signal: AbortSignal.timeout(timeoutMs)
       });

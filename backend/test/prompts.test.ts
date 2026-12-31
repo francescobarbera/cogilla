@@ -14,10 +14,15 @@ describe("generate output validation", () => {
   });
   it("rejects zero, more than three, duplicated or out-of-range errors and unknown tricks", () => {
     expect(() => parseGenerated({ ...GALILEO, errors: [] })).toThrow();
-    const e = { trick: "cifra", truth: "x" };
+    const e = { trick: "cifra", truth: "x", how: "y", clue: null };
     expect(() => parseGenerated({ ...GALILEO, errors: [0, 1, 2, 3].map(sentence => ({ ...e, sentence })) })).toThrow();
     expect(() => parseGenerated({ ...GALILEO, errors: [{ ...e, sentence: 1 }, { ...e, sentence: 1 }] })).toThrow();
     expect(() => parseGenerated({ ...GALILEO, errors: [{ ...e, sentence: 99 }] })).toThrow();
+    // Without how to notice it, or with a clue that is itself an error or not there, it is not a good error.
+    expect(() => parseGenerated({ ...GALILEO, errors: [{ ...e, sentence: 1, how: "" }] })).toThrow();
+    for (const clue of [1, 99, "0"]) expect(() => parseGenerated({ ...GALILEO, errors: [{ ...e, sentence: 1, clue }] })).toThrow();
+    expect(() => parseGenerated({ ...GALILEO, errors: [{ ...e, sentence: 1, clue: 2 }, { ...e, sentence: 2, clue: 0 }] })).toThrow();
+    expect(parseGenerated({ ...GALILEO, errors: [{ ...e, sentence: 1, clue: 2 }] })).toMatchObject({ errors: [{ clue: 2 }] });
     expect(() => parseGenerated({ ...GALILEO, errors: [{ ...e, sentence: 1, trick: "boh" }] })).toThrow();
     expect(() => parseGenerated({ status: "whatever" })).toThrow();
     expect(() => parseJsonObject("not json")).toThrow();
@@ -29,15 +34,24 @@ describe("fact check of a round", () => {
   const planted = GALILEO.errors as Exercise["errors"];
   /** Everything right, except the changes given by sentence. */
   const checks = (change: Record<number, object> = {}) => ({ checks: GALILEO.sentences.map((_, id) =>
-    ({ id, ...(planted.some(e => e.sentence === id) ? { verdetto: "falsa", parte_corretta: "…", correzione_valida: true } : { verdetto: "vera" }), ...change[id] })) });
+    ({ id, ...(planted.some(e => e.sentence === id) ? { verdetto: "falsa", parte_corretta: "…", correzione_valida: true, trovabile: "testo" } : { verdetto: "vera" }), ...change[id] })) });
   const verify = (raw: unknown) => parseVerify(raw, GALILEO.sentences, planted);
   it("keeps a planted error only when the sentence is surely false and the explanation corrects it", () => {
-    expect(verify(checks())).toEqual({ round: { sentences: GALILEO.sentences, errors: planted }, lostOpening: false, falseErrors: 0, hiddenErrors: 0 });
+    expect(verify(checks())).toEqual({ round: { sentences: GALILEO.sentences, errors: planted }, lostOpening: false, falseErrors: 0, triviaErrors: 0, hiddenErrors: 0 });
     for (const bad of [{ verdetto: "vera" }, { verdetto: "incerta" }, { correzione_valida: false }, { correzione_valida: undefined }, { parte_corretta: "" }]) {
       const out = verify(checks({ 2: bad }));
       expect(out).toMatchObject({ falseErrors: 1, hiddenErrors: 0, round: { errors: [{ ...planted[1], sentence: 2 }] } });
       expect(out.round!.sentences).not.toContain(GALILEO.sentences[2]);
     }
+  });
+  it("drops an error that only a known fact can find, and one whose clue is gone", () => {
+    expect(verify(checks({ 2: { trovabile: "solo_nozione" } }))).toMatchObject({ triviaErrors: 1, falseErrors: 0, round: { errors: [{ sentence: 2, clue: null }] } });
+    const out = verify(checks({ 1: { verdetto: "falsa" } })); // sentence 1 is the clue of the error in 2
+    expect(out).toMatchObject({ hiddenErrors: 1, triviaErrors: 1 });
+    expect(out.round!.sentences).toEqual([0, 3, 4].map(i => GALILEO.sentences[i]));
+  });
+  it("moves the clue along with the sentences that are left", () => {
+    expect(verify(checks({ 0: { verdetto: "falsa" } })).round!.errors).toMatchObject([{ sentence: 1, clue: 0 }, { sentence: 2, clue: null }]);
   });
   it("a sentence that was not planted only has to be not false", () => {
     expect(verify(checks({ 0: { verdetto: "incerta" } }))).toMatchObject({ hiddenErrors: 0, round: { sentences: GALILEO.sentences } });

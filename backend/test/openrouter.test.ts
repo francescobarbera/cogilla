@@ -22,7 +22,7 @@ describe("OpenRouter client (mocked fetch)", () => {
     const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(init.body as string);
     expect(body.reasoning).toEqual({ effort: "none" });
-    expect(body.max_tokens).toBe(1200);
+    expect(body.max_tokens).toBe(1800);
     expect(body.response_format).toEqual({ type: "json_object" });
     expect(body.model).toBe("anthropic/claude-haiku-5.5");
   });

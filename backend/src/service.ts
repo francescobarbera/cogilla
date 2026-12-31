@@ -16,6 +16,9 @@ export interface User { sub: string; username: string; owner: string }
 export interface Deps {
   store: UserStore;
   llm: Llm;
+  /** The models that write and check a round, when they are not the one that does everything else. */
+  writer?: Llm;
+  checker?: Llm;
   tokenKey: () => Promise<Buffer>;
   dailyLimit: number;
   /** Max model calls per Google identity per Europe/Rome day (MODEL_DAILY_LIMIT). */
@@ -75,11 +78,11 @@ export class Service {
    * (also for answers that end up refused or rephrase, since the model was called), and given back only
    * if no usable response came back.
    */
-  private async callModel(u: User, messages: ChatMessage[], timeoutMs?: number): Promise<unknown> {
+  private async callModel(u: User, messages: ChatMessage[], timeoutMs?: number, llm = this.d.llm): Promise<unknown> {
     const day = romeDay(this.now());
     if ((await this.d.store.reserve(u.owner, day, this.d.modelDailyLimit, "MODEL")) === null) throw new ApiError(429, "model_limit");
     try {
-      return await this.d.llm.json(messages, timeoutMs);
+      return await llm.json(messages, timeoutMs);
     } catch (e) {
       if (isTransportFailure(e)) await this.d.store.refund(u.owner, day, "MODEL").catch(err => logEvent("quota_error", (err as { name?: string }).name));
       throw e;
@@ -103,7 +106,7 @@ export class Service {
   private async checkAndGenerate(u: User, question: string): Promise<Generated> {
     const [check, answer] = await Promise.allSettled([
       this.callModel(u, checkMessages(question)).then(parseCheck),
-      this.callModel(u, generateMessages(question)).then(parseGenerated)
+      this.callModel(u, generateMessages(question), undefined, this.d.writer).then(parseGenerated)
     ]);
     // Either one can stop the question, even if the other call failed.
     const said = [check.status === "fulfilled" ? check.value : null, answer.status === "fulfilled" ? answer.value.status : null];
@@ -116,7 +119,7 @@ export class Service {
 
   /**
    * A round reaches the player only after a second model call has confirmed its facts: every planted error is
-   * really wrong and well explained, and no other sentence is wrong. Sentences that fail are dropped; if too
+   * really wrong, well explained and can be found by thinking, and no other sentence is wrong. Sentences that fail are dropped; if too
    * little is left, or the opening is gone, the round is written again once. If that one is rejected too, or the
    * check itself fails, generation fails and the domanda is refunded.
    */
@@ -130,12 +133,12 @@ export class Service {
     try {
       for (let attempt = 1; round.status === "ok"; attempt++) {
         const { sentences, errors } = round;
-        const { round: good, lostOpening, ...faults } = parseVerify(await this.callModel(u, verifyMessages(sentences, errors), timeout()), sentences, errors);
-        if (faults.falseErrors || faults.hiddenErrors) logUsage(good ? "round_trimmed" : "round_rejected", { attempt, ...faults });
+        const { round: good, lostOpening, ...faults } = parseVerify(await this.callModel(u, verifyMessages(sentences, errors), timeout(), this.d.checker), sentences, errors);
+        if (faults.falseErrors || faults.triviaErrors || faults.hiddenErrors) logUsage(good ? "round_trimmed" : "round_rejected", { attempt, ...faults });
         if (good && !lostOpening) return { ...round, ...good };
         if (good) spare ??= { ...round, ...good };
         if (attempt >= ROUND_ATTEMPTS || left() < RETRY_MIN_MS) throw new LlmError("invalid_round");
-        round = parseGenerated(await this.callModel(u, generateMessages(question), timeout()));
+        round = parseGenerated(await this.callModel(u, generateMessages(question), timeout(), this.d.writer));
       }
       return spare ?? round;
     } catch (e) {

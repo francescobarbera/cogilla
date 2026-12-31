@@ -80,7 +80,7 @@ describe("round check", () => {
     llm.rounds = [SUN];
     expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", sentences: GALILEO.sentences, quota: { left: 4 } });
     expect(await store.used(USER.owner, day, "MODEL")).toBe(5); // content check + 2 × (write + verify)
-    expect(log.mock.calls).toContainEqual([{ event: "round_rejected", attempt: 1, falseErrors: 1, hiddenErrors: 0 }]);
+    expect(log.mock.calls).toContainEqual([{ event: "round_rejected", attempt: 1, falseErrors: 1, triviaErrors: 0, hiddenErrors: 0 }]);
     expect(JSON.stringify(log.mock.calls)).not.toContain("Sole");
   });
   it("gives up after two rejected rounds and refunds the domanda", async () => {

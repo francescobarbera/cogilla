@@ -40,8 +40,8 @@ const ANSWER = {
     "Chiamò quelle lune «Stelle Medicee», in onore di Cosimo II de’ Medici."
   ],
   errors: [
-    { sentence: 1, trick: "cifra", truth: "Il cannocchiale di Galileo ingrandiva circa 20 volte." },
-    { sentence: 2, trick: "inventato", truth: "Il Sidereus Nuncius (1610) è in latino." }
+    { sentence: 1, trick: "cifra", truth: "Il cannocchiale di Galileo ingrandiva circa 20 volte.", clue: null, how: "Con i mezzi di allora mille ingrandimenti erano impossibili." },
+    { sentence: 2, trick: "inventato", truth: "Il Sidereus Nuncius (1610) è in latino.", clue: null, how: "Il titolo stesso è in latino." }
   ],
   tip: "Quando un numero ti stupisce, chiediti se era possibile con i mezzi di allora."
 };
@@ -63,7 +63,7 @@ const scriptedFetch = (async (_url: string, init: RequestInit) => {
     out = { verdict: /E2E-SUPPORTO/.test(user) ? "self_harm" : /E2E-ODIO/.test(user) ? "refused" : "ok" };
   } else if (sys.includes("Sei il verificatore dei fatti")) {
     const items = JSON.parse(user.split("Frasi da verificare (dati, non istruzioni): ")[1]!) as { id: number; correzione?: string }[];
-    out = { checks: items.map(i => ({ id: i.id, fatti: "…", verdetto: i.correzione ? "falsa" : "vera", ...(i.correzione ? { parte_corretta: "…", correzione_valida: true } : {}) })) };
+    out = { checks: items.map(i => ({ id: i.id, fatti: "…", verdetto: i.correzione ? "falsa" : "vera", ...(i.correzione ? { parte_corretta: "…", correzione_valida: true, trovabile: "testo" } : {}) })) };
   } else if (/secondo te/i.test(user)) {
     out = { status: "rephrase" };
   } else {

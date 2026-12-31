@@ -5,9 +5,9 @@ const base = (): Exercise => ({
   id: "x", jti: "j", question: "q", tip: "t",
   sentences: ["s0", "s1", "s2", "s3", "s4"],
   errors: [
-    { sentence: 1, trick: "cifra", truth: "t1" },
-    { sentence: 3, trick: "inventato", truth: "t3" },
-    { sentence: 4, trick: "causa", truth: "t4" }
+    { sentence: 1, trick: "cifra", truth: "t1", how: "…", clue: null },
+    { sentence: 3, trick: "inventato", truth: "t3", how: "…", clue: null },
+    { sentence: 4, trick: "causa", truth: "t4", how: "…", clue: null }
   ],
   contested: {}
 });

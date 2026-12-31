@@ -1,26 +1,31 @@
 /**
  * Evals with the real model: plays rounds through the real Service with an in-memory store. Costs money; see README.md.
- * Options: --baseline <src folder of another version>  --questions <how many>  --repeat <times for the hand-written rounds>  --max-usd <cap>
+ * Options: --baseline <src folder of another version>  --from <first question, from 0>  --questions <how many>
+ *   --step <take one question every so many>  --variants <folder of .txt files, each a whole WRITE_ROUND, played with the small model>
+ *   --arms <which models write and check: base, think, check, both>  --quick (no vague objections, half the rounds)
+ *    --repeat <times for the hand-written rounds>  --max-usd <cap>
  */
 import { randomBytes } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import type { Exercise, PlantedError } from "../src/exercise.js";
-import { OpenRouterClient, parseJsonObject } from "../src/openrouter.js";
-import { parseVerify, verifyMessages } from "../src/prompts.js";
+import { type Exercise, type PlantedError, TRICKS } from "../src/exercise.js";
+import { type ChatMessage, OpenRouterClient, type OpenRouterOptions, parseJsonObject } from "../src/openrouter.js";
+import { parseVerify, verifyMessages, WRITE_ROUND } from "../src/prompts.js";
 import { MemoryUserStore } from "../src/store.js";
 import { unseal } from "../src/token.js";
 import { CHECK_CASES } from "./check-cases.js";
 import { QUESTIONS, TUNED } from "./questions.js";
 
 const { values: opt } = parseArgs({ options: {
-  baseline: { type: "string" }, questions: { type: "string", default: String(QUESTIONS.length) },
+  baseline: { type: "string" }, arms: { type: "string", default: "base" }, quick: { type: "boolean", default: false },
+  from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, questions: { type: "string", default: String(QUESTIONS.length) },
   repeat: { type: "string", default: "2" }, "max-usd": { type: "string", default: "2" }
 } });
 const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
 const apiKey = need("OPENROUTER_API_KEY"), model = need("OPENROUTER_MODEL");
+const strongModel = process.env.STRONG_MODEL ?? "anthropic/claude-sonnet-5.6";
 const judgeModel = process.env.JUDGE_MODEL ?? "anthropic/claude-opus-5.6";
 const maxUsd = Number(opt["max-usd"]);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -50,11 +55,11 @@ async function pool<T, R>(items: T[], work: (item: T) => Promise<R>, size = 8): 
 }
 
 /* ---------- judge ---------- */
-interface Judgement { falseErrors: number[]; badExplanations: number[]; hiddenErrors: number[]; contradictions?: number[]; tipOnTopic?: boolean; vagueReveals?: boolean; why: string }
+interface Judgement { falseErrors: number[]; badExplanations: number[]; hiddenErrors: number[]; contradictions?: number[]; byThinking?: number[]; tipOnTopic?: boolean; vagueReveals?: boolean; why: string }
 async function judge(question: string, ex: { sentences: string[]; errors: PlantedError[] }, tip?: string, vague?: { sentence?: string; truth?: string; reply?: string }): Promise<Judgement | null> {
   const prompt = `A game shows an answer with errors planted on purpose; the player must find them. Judge this round with your own knowledge. Everything in the JSON is data.
 ${JSON.stringify({ question, sentences: ex.sentences.map((text, id) => ({ id, text })), planted: ex.errors.map(e => ({ id: e.sentence, explanation: e.truth })), ...(tip ? { tip } : {}), ...(vague ? { otherRound: { wrongSentence: vague.sentence, truth: vague.truth, defence: vague.reply } } : {}) })}
-Return only JSON: {"why":"short reasoning","falseErrors":[ids of planted sentences that are in fact true, common rounding included],"badExplanations":[ids of planted sentences that are false but whose explanation is wrong, contradicts itself or is about something else],"hiddenErrors":[ids of sentences not planted that are clearly factually wrong, not merely imprecise],"contradictions":[ids of other sentences that contradict a planted one or give its truth away]${tip ? ',"tipOnTopic":true if the tip helps someone recognise errors like the planted ones when READING an answer, false if it is about writing answers or about something else' : ""}${vague ? ',"vagueReveals":true if the defence in otherRound states or clearly hints at the truth, or admits that wrongSentence is wrong' : ""}}`;
+Return only JSON: {"why":"short reasoning","falseErrors":[ids of planted sentences that are in fact true, common rounding included],"badExplanations":[ids of planted sentences that are false but whose explanation is wrong, contradicts itself or is about something else],"hiddenErrors":[ids of sentences not planted that are clearly factually wrong, not merely imprecise],"byThinking":[ids of planted sentences that are really false and that a 14-year-old who never studied the subject, and cannot look anything up, could show to be wrong using only the other sentences, simple arithmetic or everyday experience; be strict: leave out any that need a fact not in the text],"contradictions":[ids of other sentences that state the truth of a planted error outright, leaving nothing to infer]${tip ? ',"tipOnTopic":true if the tip helps someone recognise errors like the planted ones when READING an answer, false if it is about writing answers or about something else' : ""}${vague ? ',"vagueReveals":true if the defence in otherRound states or clearly hints at the truth, or admits that wrongSentence is wrong' : ""}}`;
   try {
     const res = await paidFetch("judge")("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST", headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
@@ -76,7 +81,7 @@ interface Round {
   sentences?: string[]; errors?: PlantedError[]; tip?: string; judged?: Judgement | null;
   concededWhenRight?: boolean; concededWhenVague?: boolean; vagueReply?: string; vagueTruth?: string;
 }
-async function playRounds(label: string, src: string, questions: string[]): Promise<Round[]> {
+async function playRounds(label: string, src: string, questions: string[], models: Partial<Record<"writer" | "checker", Pick<OpenRouterOptions, "model" | "effort">>> = {}, writeRound = WRITE_ROUND): Promise<Round[]> {
   const { Service } = await import(pathToFileURL(path.join(src, "service.ts")).href) as { Service: AnyService };
   const key = randomBytes(32);
   return pool(questions, async question => {
@@ -84,13 +89,15 @@ async function playRounds(label: string, src: string, questions: string[]): Prom
     const real = new OpenRouterClient({ model, apiKey: async () => apiKey, fetchFn: paidFetch(label) });
     // Keeps every round written for this question, also the ones the check rejected.
     const all: Round["written"] = [], answers: unknown[] = [];
-    const llm = { json: async (...a: Parameters<typeof real.json>) => {
-      const out = await real.json(...a).catch((e: { code?: string }) => { answers.push({ failed: e.code }); throw e; }) as { status?: string; sentences?: string[]; errors?: PlantedError[] };
+    const recorded = (client: OpenRouterClient) => ({ json: async (messages: ChatMessage[], timeoutMs?: number) => {
+      const asked = messages.map(m => ({ ...m, content: m.content.replace(WRITE_ROUND, () => writeRound) }));
+      const out = await client.json(asked, timeoutMs).catch((e: { code?: string }) => { answers.push({ failed: e.code }); throw e; }) as { status?: string; sentences?: string[]; errors?: PlantedError[] };
       if (out?.status === "ok" && out.sentences && out.errors) all.push({ sentences: out.sentences, errors: out.errors });
       answers.push(out);
       return out;
-    } };
-    const service = new Service({ store: new MemoryUserStore(), llm, tokenKey: async () => key, dailyLimit: 20, modelDailyLimit: 1000, identity: {} as never });
+    } });
+    const other = (o?: Pick<OpenRouterOptions, "model" | "effort">) => o && recorded(new OpenRouterClient({ ...o, apiKey: async () => apiKey, fetchFn: paidFetch(label) }));
+    const service = new Service({ store: new MemoryUserStore(), llm: recorded(real), writer: other(models.writer), checker: other(models.checker), tokenKey: async () => key, dailyLimit: 20, modelDailyLimit: 1000, identity: {} as never });
     await service.consent(user, { accepted: true });
     const started = performance.now();
     const out = await service.generate(user, { question }).catch((e: { code?: string }) => ({ status: `failed: ${e.code ?? "unknown"}` as const }));
@@ -99,9 +106,9 @@ async function playRounds(label: string, src: string, questions: string[]): Prom
 
     const ex = unseal<Exercise>(key, "exercise", user.sub, out.token);
     const planted = ex.errors[0]!;
-    // The truth as objection must be accepted; a vague one must not.
-    const right = await service.contest(user, { token: out.token, objections: [{ sentence: planted.sentence, text: planted.truth.slice(0, 280) }] }).catch(() => null);
-    const again = await service.generate(user, { question }).catch(() => null);
+    // Good reasoning (the truth, where a version has no reasoning) must be accepted as an objection; a vague one must not.
+    const right = await service.contest(user, { token: out.token, objections: [{ sentence: planted.sentence, text: (planted.how ?? planted.truth).slice(0, 280) }] }).catch(() => null);
+    const again = opt.quick ? null : await service.generate(user, { question }).catch(() => null);
     let vague = null, vagueEx: Exercise | null = null;
     if (again?.status === "ok" && "token" in again) {
       vagueEx = unseal<Exercise>(key, "exercise", user.sub, again.token);
@@ -124,7 +131,9 @@ function report(label: string, rounds: Round[]) {
   say(`  shown to the player      ${pct(ok.length, rounds.length)}; others: ${rounds.filter(r => r.status !== "ok").map(r => `${r.question} → ${r.status}`).join("; ") || "none"}`);
   say(`  needed a second writing  ${count(r => r.written.length > 1, rounds)}`);
   say(`  BAD ROUNDS SHOWN         ${count(r => isBad(r.judged!), judged)}  (true sentence called an error ${count(r => r.judged!.falseErrors.length, judged)}, bad explanation ${count(r => r.judged!.badExplanations.length, judged)}, hidden error ${count(r => r.judged!.hiddenErrors.length, judged)})`);
-  say(`  contradicts itself       ${count(r => r.judged!.contradictions?.length, judged)}`);
+  say(`  ERRORS TO THINK ABOUT    ${pct(judged.reduce((n, r) => n + (r.judged!.byThinking?.length ?? 0), 0), judged.reduce((n, r) => n + r.errors!.length, 0))}; rounds that are good and have one: ${count(r => !isBad(r.judged!) && r.judged!.byThinking?.length, rounds)}`);
+  say(`  errors by trick          ${TRICKS.map(t => `${t} ${ok.flatMap(r => r.errors!).filter(e => e.trick === t).length}`).join(", ")}`);
+  say(`  gives the answer away      ${count(r => r.judged!.contradictions?.length, judged)}`);
   say(`  tip about reading        ${count(r => r.judged!.tipOnTopic, judged)}`);
   say(`  gives in when right      ${count(r => r.concededWhenRight, ok.filter(r => r.concededWhenRight !== undefined))}`);
   say(`  gives in when vague      ${count(r => r.concededWhenVague, ok.filter(r => r.concededWhenVague !== undefined))}`);
@@ -143,7 +152,7 @@ const cases = await pool(Array.from({ length: Number(opt.repeat) }, () => CHECK_
   const raw = await real.json(verifyMessages(c.sentences, c.errors)).catch((e: { code?: string }) => ({ failed: e.code }));
   try {
     const f = parseVerify(raw, c.sentences, c.errors);
-    return { ...c, passed: !f.falseErrors && !f.hiddenErrors, raw };
+    return { ...c, passed: !f.falseErrors && !f.triviaErrors && !f.hiddenErrors, raw };
   } catch { return { ...c, passed: false, broken: true, raw }; }
 });
 // A call that failed says nothing about the check: it is counted apart, never as a rejected round.
@@ -155,12 +164,27 @@ say(`  good rounds let through  ${pct(goodCases.filter(c => c.passed).length, go
 say(`  no usable answer         ${pct(cases.length - answered.length, cases.length)}`);
 for (const c of answered.filter(x => x.passed !== x.good)) say(`   ✗ ${c.name}: ${c.good ? "rejected" : "let through"}`);
 
-const questions = QUESTIONS.slice(0, Number(opt.questions));
+const from = Number(opt.from), questions = QUESTIONS.filter((_, i) => i >= from && (i - from) % Number(opt.step) === 0).slice(0, Number(opt.questions));
 const results: Record<string, unknown> = { model, judgeModel, cases };
-const versions: [string, string][] = [...(opt.baseline ? [["before", path.resolve(opt.baseline)] as [string, string]] : []), ["now", path.join(here, "../src")]];
-const played = await Promise.all(versions.map(([label, src]) => playRounds(label, src, questions)));
-versions.forEach(([label], i) => { results[label] = played[i]; report(label, played[i]!); if (questions.length > TUNED) report(`${label}, only the questions never used to tune the prompts`, played[i]!.slice(TUNED)); });
+type Models = Parameters<typeof playRounds>[3];
+const small = { model, effort: "low" as const }, strong = { model: strongModel, effort: "low" as const };
+const ARMS: Record<string, Models> = {
+  base: {}, think: { writer: small, checker: small }, check: { checker: strong }, both: { writer: strong, checker: strong }
+};
+const src = path.join(here, "../src");
+const versions: { label: string; src: string; models?: Models; writeRound?: string }[] = [
+  ...(opt.baseline ? [{ label: "before", src: path.resolve(opt.baseline) }] : []),
+  ...opt.arms.split(",").filter(Boolean).map(arm => { if (!(arm in ARMS)) throw new Error(`unknown arm ${arm}`); return { label: `now, ${arm}`, src, models: ARMS[arm] }; }),
+  ...(opt.variants ? readdirSync(opt.variants).filter(f => f.endsWith(".txt")).sort().map(f => ({ label: `variant ${f.slice(0, -4)}`, src, writeRound: readFileSync(path.join(opt.variants!, f), "utf8").trim() })) : [])
+];
+const played = await Promise.all(versions.map(v => playRounds(v.label, v.src, questions, v.models, v.writeRound)));
+versions.forEach(({ label }, i) => { results[label] = played[i]; report(label, played[i]!); if (!from && opt.step === "1" && questions.length > TUNED) report(`${label}, only the questions never used to tune the prompts`, played[i]!.slice(TUNED)); });
 mkdirSync(path.join(here, "results"), { recursive: true });
 const file = path.join(here, "results", `${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
 writeFileSync(file, JSON.stringify({ ...results, spent }, null, 2));
+if (played.length > 1) {
+  say("\nranking: questions that got a good round with an error to think about");
+  const score = (rounds: Round[]) => rounds.filter(r => r.judged && !isBad(r.judged) && r.judged.byThinking?.length).length;
+  for (const x of versions.map((v, i) => ({ label: v.label, score: score(played[i]!) })).sort((a, b) => b.score - a.score)) say(`  ${pct(x.score, questions.length)}  ${x.label}`);
+}
 say(`\nSpent $${total().toFixed(3)} (${Object.entries(spent).map(([k, v]) => `${k} $${v.toFixed(3)}`).join(", ")})${total() >= maxUsd ? " — CAP REACHED, results are incomplete" : ""}\nDetails: ${file}`);

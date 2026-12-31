@@ -2,7 +2,15 @@
 export const TRICKS = ["inventato", "generalizzazione", "cifra", "causa", "fonte"] as const;
 export type Trick = (typeof TRICKS)[number];
 
-export interface PlantedError { sentence: number; trick: Trick; truth: string }
+export interface PlantedError {
+  sentence: number;
+  trick: Trick;
+  truth: string;
+  /** How someone who never studied the subject can notice it. */
+  how: string;
+  /** The true sentence that gives it away to whoever thinks about it; null when everyday life is enough. */
+  clue: number | null;
+}
 
 export interface Contested { attempts: number; conceded: boolean }
 

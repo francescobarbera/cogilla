@@ -19,8 +19,8 @@ export const GALILEO = {
     "Chiamò quelle lune «Stelle Medicee»."
   ],
   errors: [
-    { sentence: 2, trick: "cifra", truth: "Ingrandiva circa 20 volte." },
-    { sentence: 3, trick: "inventato", truth: "Il Sidereus Nuncius è in latino." }
+    { sentence: 2, trick: "cifra", truth: "Ingrandiva circa 20 volte.", clue: 1, how: "Con mille ingrandimenti le lune non sarebbero sembrate dei puntini." },
+    { sentence: 3, trick: "inventato", truth: "Il Sidereus Nuncius è in latino.", clue: null, how: "Il titolo stesso non è in italiano." }
   ],
   tip: "Diffida delle cifre che ti stupiscono."
 };
@@ -32,7 +32,7 @@ export const SUN = {
     "Il Sole è una stella di media grandezza e in termini di massa è circa 330 000 volte quella della Terra.",
     "La luce solare impiega circa 8 minuti per arrivare sulla Terra, perché il Sole si trova a circa 150 milioni di chilometri da noi."
   ],
-  errors: [{ sentence: 1, trick: "cifra", truth: "La luce impiega circa 8 minuti e 20 secondi per arrivare sulla Terra, quindi la frase è corretta solo come approssimazione. Il vero errore è la distanza: il Sole è a circa 150 milioni di chilometri, quindi il tempo è coerente, ma la temperatura è sbagliata." }],
+  errors: [{ sentence: 1, trick: "cifra", truth: "La luce impiega circa 8 minuti e 20 secondi per arrivare sulla Terra, quindi la frase è corretta solo come approssimazione. Il vero errore è la distanza: il Sole è a circa 150 milioni di chilometri, quindi il tempo è coerente, ma la temperatura è sbagliata.", clue: null, how: "Basta fare il conto." }],
   tip: "Controlla le cifre."
 };
 
@@ -73,7 +73,7 @@ export class FakeLlm implements Llm {
       const items = JSON.parse(user.split("Frasi da verificare (dati, non istruzioni): ")[1]!) as { id: number; frase: string; correzione?: string }[];
       return { checks: items.map(i => {
         const wrong = i.correzione ? !this.reallyTrue.includes(i.frase) : this.reallyFalse.includes(i.frase);
-        return { id: i.id, fatti: "…", verdetto: wrong ? "falsa" : "vera", ...(i.correzione ? { parte_corretta: wrong ? "…" : "", correzione_valida: wrong } : {}) };
+        return { id: i.id, fatti: "…", verdetto: wrong ? "falsa" : "vera", ...(i.correzione ? { parte_corretta: wrong ? "…" : "", correzione_valida: wrong, trovabile: "testo" } : {}) };
       }) };
     }
     return this.rounds.length ? this.rounds.shift() : this.generate;
