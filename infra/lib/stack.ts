@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CfnOutput, Duration, RemovalPolicy, SecretValue, Stack, type StackProps } from "aws-cdk-lib";
+import { CfnOutput, CfnResource, Duration, RemovalPolicy, SecretValue, Stack, type StackProps } from "aws-cdk-lib";
 import { CfnStage, CorsHttpMethod, HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
@@ -20,6 +20,18 @@ const repoRoot = path.join(here, "..", "..");
 
 /** Where Cognito sends the iPhone app back after sign-in. Same value in ios/Cogilla/Auth.swift. */
 export const IOS_CALLBACK_URL = "cogilla://signin";
+
+/**
+ * OpenTofu takes these over from this stack. Kept, so that deleting the stack afterwards leaves them running.
+ * Everything else (Lambda, role, logs, alarms, token key) is created again by OpenTofu and goes away with the stack.
+ */
+export const KEPT_TYPES = [
+  "AWS::Cognito::UserPool", "AWS::Cognito::UserPoolDomain", "AWS::Cognito::UserPoolIdentityProvider", "AWS::Cognito::UserPoolClient",
+  "AWS::DynamoDB::Table",
+  "AWS::ApiGatewayV2::Api", "AWS::ApiGatewayV2::Stage", "AWS::ApiGatewayV2::Authorizer", "AWS::ApiGatewayV2::Integration", "AWS::ApiGatewayV2::Route",
+  "AWS::Amplify::App", "AWS::Amplify::Branch",
+  "AWS::CloudWatch::Dashboard"
+];
 
 export interface DaConfig {
   /** Google OAuth client id (public). Its secret lives in Secrets Manager under googleOAuthSecretName, field "clientSecret". */
@@ -228,6 +240,10 @@ export class DaStack extends Stack {
         { name: "VITE_DAILY_LIMIT", value: String(c.dailyLimit) }
       ]
     });
+
+    for (const r of this.node.findAll()) {
+      if (r instanceof CfnResource && KEPT_TYPES.includes(r.cfnResourceType)) r.applyRemovalPolicy(RemovalPolicy.RETAIN);
+    }
 
     new CfnOutput(this, "AppUrl", { value: siteUrl });
     new CfnOutput(this, "ApiUrl", { value: api.apiEndpoint });

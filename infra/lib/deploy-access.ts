@@ -1,4 +1,4 @@
-import { CfnOutput, Stack, type StackProps } from "aws-cdk-lib";
+import { CfnOutput, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import { CfnOIDCProvider, Effect, PolicyStatement, Role, WebIdentityPrincipal } from "aws-cdk-lib/aws-iam";
 import { StringParameter } from "aws-cdk-lib/aws-ssm";
 import type { Construct } from "constructs";
@@ -28,6 +28,7 @@ export class DeployAccessStack extends Stack {
   constructor(scope: Construct, id: string, props: StackProps & { settings: DeploySettings }) {
     super(scope, id, props);
     const provider = new CfnOIDCProvider(this, "GitHub", { url: `https://${GITHUB}`, clientIdList: ["sts.amazonaws.com"] });
+    provider.applyRemovalPolicy(RemovalPolicy.RETAIN); // OpenTofu takes it over: an account can have only one
     const role = new Role(this, "Role", {
       description: "GitHub Actions deploys of the main branch.",
       assumedBy: new WebIdentityPrincipal(provider.attrArn, {

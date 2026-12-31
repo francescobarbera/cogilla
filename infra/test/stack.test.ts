@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { DaStack } from "../lib/stack.js";
+import { DaStack, KEPT_TYPES } from "../lib/stack.js";
 
 const config = {
   googleClientId: "dummy.apps.googleusercontent.com",
@@ -142,6 +142,12 @@ describe("DaStack", () => {
 
   it("keeps the alarm email out of resource names, which the public deploy log prints", () => {
     expect(Object.keys(t.toJSON().Resources).join()).not.toMatch(/privacy|example/i);
+  });
+
+  it("keeps what OpenTofu takes over when the stack is deleted, and nothing else", () => {
+    const resources = Object.values(t.toJSON().Resources as Record<string, { Type: string; DeletionPolicy?: string }>);
+    for (const type of KEPT_TYPES) expect(resources.some(r => r.Type === type), type).toBe(true);
+    for (const r of resources) expect(r.DeletionPolicy === "Retain", r.Type).toBe(KEPT_TYPES.includes(r.Type));
   });
 
   it("rejects a daily limit outside 3–20", () => {
