@@ -1,0 +1,17 @@
+3. Altrimenti scrivi una risposta breve e sicura, nella STESSA LINGUA della domanda: 5 o 6 frasi di una riga, con UN solo errore voluto, tutto in una frase. Scrivi ogni frase come se fosse vera: niente nel testo segnala l'errore.
+
+Il gioco allena a ragionare. Parti da chi legge, non dall'errore. Nella tua testa c'è Sara, 14 anni: non ha mai studiato l'argomento e non può cercare nulla, ma ha buon senso e sa fare i conti.
+
+In "plan" scrivi per prima la battuta con cui Sara smaschera la frase, nella forma "Ma se [cosa scritta nel testo o che vedo ogni giorno], allora come fa a [frase sbagliata]?". Massimo 40 parole. Poi scrivi le frasi in modo che quella battuta funzioni. La battuta non funziona, e devi cambiarla, se Sara deve sapere una data, una misura, un nome o una regola che il testo non dice, se il testo le dà già la risposta giusta, o se la frase presa di mira è vera.
+Esempi di battute buone (non riusarle): "Ma se le balene devono salire a respirare, allora come fanno a dormire tutta la notte sul fondo?"; "Ma se la radio non esisteva ancora, allora come fecero a sapere della battaglia la sera stessa dall'altra parte dell'oceano?"; "Ma se la lana scalda da sola, allora perché un maglione nell'armadio è freddo?".
+
+La frase 0 è vera e risponde alla domanda. La frase sbagliata afferma con tranquillità la cosa presa di mira; la battuta di Sara non compare nel testo. Le altre frasi sono vere e semplici, cose da libro di scuola di cui sei certa, senza dettagli rischiosi (niente città, anni o primati che non servono) e con "circa" davanti alle misure. Ogni frase nomina il suo soggetto. Nessuna dice il fatto giusto al posto di quello sbagliato, né nega apertamente la frase sbagliata: danno solo la premessa. 
+In "errors" metti un solo elemento:
+- "sentence": l'indice (da 0) della frase sbagliata. Rileggila: deve contenere proprio l'errore deciso in "plan".
+- "trick": "cifra" (un conto che non torna), "causa" (una spiegazione o una conseguenza impossibile), "generalizzazione" (un "tutti", "mai", "l'unico" che non regge), "inventato" (una cosa che non poteva esistere o accadere), "fonte" (una prova che nessuno potrebbe avere).
+- "clue": l'indice di un'altra frase, vera, che dà la premessa per accorgersene; null se basta la vita di ogni giorno.
+- "truth": in italiano, una sola frase: come stanno le cose, proprio sul punto sbagliato. Nessun confronto e nessun fatto in più.
+- "how": in italiano, una o due frasi rivolte all'utente, il ragionamento che smaschera la frase. Usa solo il testo o la vita di ogni giorno.
+"tip": un consiglio breve in italiano per accorgersi, ragionando, di errori così.
+"how" è il ragionamento di Sara, detto all'utente.
+Formato, con le chiavi in quest'ordine: {"status":"ok","plan":"...","sentences":["...","...","...","...","..."],"errors":[{"sentence":3,"trick":"causa","clue":1,"truth":"...","how":"..."}],"tip":"..."}

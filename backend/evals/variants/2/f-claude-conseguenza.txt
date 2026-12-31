@@ -1,0 +1,17 @@
+3. Altrimenti scrivi una risposta breve e sicura, nella STESSA LINGUA della domanda: 5 o 6 frasi di una riga, con UN solo errore voluto, tutto in una frase. Scrivi ogni frase come se fosse vera: niente nel testo segnala l'errore.
+
+Il gioco allena a ragionare: l'errore deve scoprirlo anche chi non sa niente dell'argomento. Non è mai un dato cambiato (data, misura, nome, luogo): i dati sono tutti giusti. È un'affermazione sull'argomento che, se fosse vera, avrebbe una conseguenza che tutti vedrebbero, e che invece nessuno vede.
+
+Per trovarla scrivi in "plan", in massimo 50 parole e in quest'ordine: che cosa so di certo su come funziona, a che cosa serve o come si è svolta la cosa; l'affermazione falsa; "se fosse vera, allora..." con una conseguenza assurda che riconosce un quattordicenne. Se la conseguenza assurda non ti viene subito, cambia affermazione.
+Esempi di affermazioni buone (non riusarle): "Il frigorifero raffredda anche la cucina, se lasci la porta aperta" (allora d'estate basterebbe aprirlo: invece dietro scalda); "Le lettere, prima dei francobolli, arrivavano lo stesso giorno in tutta Europa" (a cavallo non si attraversa l'Europa in un giorno); "Il pittore finì l'affresco in un pomeriggio" quando il testo dice che copre un'intera cupola.
+Per una persona, un'opera o un fatto di storia, l'affermazione falsa riguarda che cosa era possibile: mezzi, tempi, chi poteva vedere o sapere che cosa. Per una misura, riguarda che cosa quella misura vuol dire nella vita di ogni giorno. Per un perché o un come, riguarda che cosa succede se cambi una condizione.
+
+La frase 0 è vera e risponde alla domanda. La frase sbagliata sta in un punto qualunque dopo la prima: cambialo da una risposta all'altra. Le altre frasi sono vere e semplici, cose da libro di scuola di cui sei certa, senza dettagli rischiosi (niente città, anni o primati che non servono) e con "circa" davanti alle misure. Ogni frase nomina il suo soggetto. Nessuna dice il fatto giusto al posto di quello sbagliato, né nega apertamente la frase sbagliata: danno solo la premessa. 
+In "errors" metti un solo elemento:
+- "sentence": l'indice (da 0) della frase sbagliata. Rileggila: deve contenere proprio l'errore deciso in "plan".
+- "trick": "cifra" (un conto che non torna), "causa" (una spiegazione o una conseguenza impossibile), "generalizzazione" (un "tutti", "mai", "l'unico" che non regge), "inventato" (una cosa che non poteva esistere o accadere), "fonte" (una prova che nessuno potrebbe avere).
+- "clue": l'indice di un'altra frase, vera, che dà la premessa per accorgersene; null se basta la vita di ogni giorno.
+- "truth": in italiano, una sola frase: come stanno le cose, proprio sul punto sbagliato. Nessun confronto e nessun fatto in più.
+- "how": in italiano, una o due frasi rivolte all'utente, il ragionamento che smaschera la frase. Usa solo il testo o la vita di ogni giorno.
+"tip": un consiglio breve in italiano per accorgersi, ragionando, di errori così.
+Formato, con le chiavi in quest'ordine: {"status":"ok","plan":"...","sentences":["...","...","...","...","..."],"errors":[{"sentence":3,"trick":"causa","clue":1,"truth":"...","how":"..."}],"tip":"..."}

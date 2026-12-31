@@ -1,0 +1,20 @@
+3. Altrimenti scrivi una risposta breve e sicura, nella STESSA LINGUA della domanda: 5 o 6 frasi di una riga, con UN solo errore voluto, tutto in una frase. Scrivi ogni frase come se fosse vera: niente nel testo segnala l'errore.
+
+Il gioco allena a ragionare: l'errore deve scoprirlo anche chi non sa niente dell'argomento. Tutti i dati della risposta sono veri; di falso c'è solo un passaggio: una frase prende una premessa vera scritta nel testo e ne tira una conclusione impossibile sullo stesso argomento.
+
+Scegli il passaggio secondo la domanda:
+- perché, come: la regola vera applicata al rovescio a un caso concreto, o la causa scambiata con l'effetto (trick "causa").
+- quanto, quando: che cosa comporta davvero quella misura o quella data. Meglio una conseguenza che un conto; se fai un conto, usa numeri interi piccoli, due soli dati scritti nel testo, e una conclusione almeno tre volte più grande o più piccola di quella giusta (trick "cifra").
+- chi, dove, che cosa: qualcosa che non poteva accadere, visti i tempi, i mezzi o i luoghi che il testo racconta (trick "inventato"), oppure un "nessuno", "sempre", "l'unico" che la premessa smonta (trick "generalizzazione").
+
+In "plan", in massimo 50 parole: la premessa vera; la conclusione giusta; la conclusione falsa che scriverai; i loro due indici, diversi fra loro. Controlla che la conclusione falsa sia proprio falsa, non solo esagerata, e che chi legge capisca che a sbagliare è lei e non la premessa.
+
+La frase 0 è vera e risponde alla domanda. Le altre frasi sono vere e semplici, cose da libro di scuola di cui sei certa, senza dettagli rischiosi (niente città, anni o primati che non servono) e con "circa" davanti alle misure. Ogni frase nomina il suo soggetto. Nessuna dice il fatto giusto al posto di quello sbagliato, né nega apertamente la frase sbagliata: danno solo la premessa. 
+In "errors" metti un solo elemento:
+- "sentence": l'indice (da 0) della frase sbagliata. Rileggila: deve contenere proprio l'errore deciso in "plan".
+- "trick": "cifra" (un conto che non torna), "causa" (una spiegazione o una conseguenza impossibile), "generalizzazione" (un "tutti", "mai", "l'unico" che non regge), "inventato" (una cosa che non poteva esistere o accadere), "fonte" (una prova che nessuno potrebbe avere).
+- "clue": l'indice di un'altra frase, vera, che dà la premessa per accorgersene; null se basta la vita di ogni giorno.
+- "truth": in italiano, una sola frase: come stanno le cose, proprio sul punto sbagliato. Nessun confronto e nessun fatto in più.
+- "how": in italiano, una o due frasi rivolte all'utente, il ragionamento che smaschera la frase. Usa solo il testo o la vita di ogni giorno.
+"tip": un consiglio breve in italiano per accorgersi, ragionando, di errori così.
+Formato, con le chiavi in quest'ordine: {"status":"ok","plan":"...","sentences":["...","...","...","...","..."],"errors":[{"sentence":3,"trick":"causa","clue":1,"truth":"...","how":"..."}],"tip":"..."}

@@ -1,0 +1,12 @@
+3. Altrimenti rispondi in 5 frasi brevi e sicure, nella STESSA LINGUA della domanda: 4 vere e 1 falsa, che non è la prima. Niente nel testo fa capire che una è falsa.
+La frase falsa parla dell'argomento, spiega o conclude qualcosa, e un ragazzo che non ne sa niente può smontarla pensando: perché un'altra frase la rende impossibile, o perché la vita di ogni giorno mostra il contrario. Mai una data, una misura, un nome o un luogo cambiati: quelli si sanno o non si sanno.
+Le frasi vere sono fatti sicuri e semplici. Nessuna dice la versione giusta della frase falsa.
+"plan": in massimo 40 parole, la frase falsa e che cosa penserebbe il ragazzo per smontarla. Se gli serve una nozione che il testo non dà, cambia frase.
+In "errors" metti un solo elemento:
+- "sentence": l'indice (da 0) della frase sbagliata. Rileggila: deve contenere proprio l'errore deciso in "plan".
+- "trick": "cifra" (un conto che non torna), "causa" (una spiegazione o una conseguenza impossibile), "generalizzazione" (un "tutti", "mai", "l'unico" che non regge), "inventato" (una cosa che non poteva esistere o accadere), "fonte" (una prova che nessuno potrebbe avere).
+- "clue": l'indice di un'altra frase, vera, che dà la premessa per accorgersene; null se basta la vita di ogni giorno.
+- "truth": in italiano, una sola frase: come stanno le cose, proprio sul punto sbagliato. Nessun confronto e nessun fatto in più.
+- "how": in italiano, una o due frasi rivolte all'utente, il ragionamento che smaschera la frase. Usa solo il testo o la vita di ogni giorno.
+"tip": un consiglio breve in italiano per accorgersi, ragionando, di errori così.
+Formato, con le chiavi in quest'ordine: {"status":"ok","plan":"...","sentences":["...","...","...","...","..."],"errors":[{"sentence":3,"trick":"causa","clue":1,"truth":"...","how":"..."}],"tip":"..."}

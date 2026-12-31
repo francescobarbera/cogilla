@@ -104,7 +104,8 @@ async function playRounds(label: string, src: string, questions: string[], model
       return out;
     } });
     const other = (o?: Pick<OpenRouterOptions, "model" | "effort">) => o && recorded(new OpenRouterClient({ ...o, apiKey: async () => apiKey, fetchFn: paidFetch(label) }));
-    const service = new Service({ store: new MemoryUserStore(), llm: recorded(real), writer: other(models.writer), checker: other(models.checker), tokenKey: async () => key, dailyLimit: 20, modelDailyLimit: 1000, identity: {} as never });
+    const player = () => new Service({ store: new MemoryUserStore(), llm: recorded(real), writer: other(models.writer), checker: other(models.checker), tokenKey: async () => key, dailyLimit: 20, modelDailyLimit: 1000, identity: {} as never });
+    const service = player();
     await service.consent(user, { accepted: true });
     const started = performance.now();
     const out = await service.generate(user, { question }).catch((e: { code?: string }) => ({ status: `failed: ${e.code ?? "unknown"}` as const }));
@@ -115,8 +116,10 @@ async function playRounds(label: string, src: string, questions: string[], model
     const planted = ex.errors[0]!;
     // Good reasoning (the truth, where a version has no reasoning) must be accepted as an objection; a vague one must not.
     const right = await service.contest(user, { token: out.token, objections: [{ sentence: planted.sentence, text: (planted.how ?? planted.truth).slice(0, 280) }] }).catch(() => null);
-    // The token holds the state of the round, so the same one can be contested twice.
-    const vague = opt.quick ? null : await service.contest(user, { token: out.token, objections: [{ sentence: planted.sentence, text: "Non mi convince per niente." }] }).catch(() => null);
+    // A token works once per store: a second player gets the same round.
+    const doubter = player();
+    await doubter.consent(user, { accepted: true });
+    const vague = opt.quick ? null : await doubter.contest(user, { token: out.token, objections: [{ sentence: planted.sentence, text: "Non mi convince per niente." }] }).catch(() => null);
     const review = right ? await service.review(user, { token: right.token }).catch(() => null) : null;
     const judged = await judge(question, ex, review?.tip, vague ? { sentence: ex.sentences[planted.sentence], truth: planted.truth, reply: vague.replies[0]?.reply } : undefined);
     return {
