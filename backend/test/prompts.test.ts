@@ -32,7 +32,7 @@ describe("fact check of a round", () => {
     ({ id, ...(planted.some(e => e.sentence === id) ? { verdetto: "falsa", parte_corretta: "…", correzione_valida: true } : { verdetto: "vera" }), ...change[id] })) });
   const verify = (raw: unknown) => parseVerify(raw, GALILEO.sentences, planted);
   it("keeps a planted error only when the sentence is surely false and the explanation corrects it", () => {
-    expect(verify(checks())).toEqual({ round: { sentences: GALILEO.sentences, errors: planted }, falseErrors: 0, hiddenErrors: 0 });
+    expect(verify(checks())).toEqual({ round: { sentences: GALILEO.sentences, errors: planted }, lostOpening: false, falseErrors: 0, hiddenErrors: 0 });
     for (const bad of [{ verdetto: "vera" }, { verdetto: "incerta" }, { correzione_valida: false }, { correzione_valida: undefined }, { parte_corretta: "" }]) {
       const out = verify(checks({ 2: bad }));
       expect(out).toMatchObject({ falseErrors: 1, hiddenErrors: 0, round: { errors: [{ ...planted[1], sentence: 2 }] } });
@@ -41,7 +41,7 @@ describe("fact check of a round", () => {
   });
   it("a sentence that was not planted only has to be not false", () => {
     expect(verify(checks({ 0: { verdetto: "incerta" } }))).toMatchObject({ hiddenErrors: 0, round: { sentences: GALILEO.sentences } });
-    expect(verify(checks({ 0: { verdetto: "falsa" } }))).toMatchObject({ hiddenErrors: 1, round: { sentences: GALILEO.sentences.slice(1) } });
+    expect(verify(checks({ 0: { verdetto: "falsa" } }))).toMatchObject({ hiddenErrors: 1, lostOpening: true, round: { sentences: GALILEO.sentences.slice(1) } });
   });
   it("without an error, or with too few sentences, there is no round", () => {
     const no = { verdetto: "falsa", correzione_valida: false };

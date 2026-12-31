@@ -117,22 +117,31 @@ export class Service {
   /**
    * A round reaches the player only after a second model call has confirmed its facts: every planted error is
    * really wrong and well explained, and no other sentence is wrong. Sentences that fail are dropped; if too
-   * little is left the round is written again once, and if that one is rejected too, or the check itself fails, generation fails and the domanda is refunded.
+   * little is left, or the opening is gone, the round is written again once. If that one is rejected too, or the
+   * check itself fails, generation fails and the domanda is refunded.
    */
   private async verifiedRound(u: User, question: string): Promise<Generated> {
     const deadline = performance.now() + GENERATE_BUDGET_MS;
     const left = () => deadline - performance.now();
     const timeout = () => Math.max(1, Math.min(MODEL_TIMEOUT_MS, Math.floor(left())));
     let round = await this.checkAndGenerate(u, question);
-    for (let attempt = 1; round.status === "ok"; attempt++) {
-      const { sentences, errors } = round;
-      const { round: good, ...faults } = parseVerify(await this.callModel(u, verifyMessages(sentences, errors), timeout()), sentences, errors);
-      if (faults.falseErrors || faults.hiddenErrors) logUsage(good ? "round_trimmed" : "round_rejected", { attempt, ...faults });
-      if (good) return { ...round, ...good };
-      if (attempt >= ROUND_ATTEMPTS || left() < RETRY_MIN_MS) throw new LlmError("invalid_round");
-      round = parseGenerated(await this.callModel(u, generateMessages(question), timeout()));
+    // A good round that lost its first sentence: played only if a second writing does no better.
+    let spare: Generated | null = null;
+    try {
+      for (let attempt = 1; round.status === "ok"; attempt++) {
+        const { sentences, errors } = round;
+        const { round: good, lostOpening, ...faults } = parseVerify(await this.callModel(u, verifyMessages(sentences, errors), timeout()), sentences, errors);
+        if (faults.falseErrors || faults.hiddenErrors) logUsage(good ? "round_trimmed" : "round_rejected", { attempt, ...faults });
+        if (good && !lostOpening) return { ...round, ...good };
+        if (good) spare ??= { ...round, ...good };
+        if (attempt >= ROUND_ATTEMPTS || left() < RETRY_MIN_MS) throw new LlmError("invalid_round");
+        round = parseGenerated(await this.callModel(u, generateMessages(question), timeout()));
+      }
+      return spare ?? round;
+    } catch (e) {
+      if (spare) return spare;
+      throw e;
     }
-    return round;
   }
 
   /** Generate: reserve 1 domanda atomically, call the model, refund on refuse/rephrase/failure. */

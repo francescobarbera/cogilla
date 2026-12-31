@@ -36,7 +36,7 @@ export const QUESTIONS = [
   "Quali sono le regole del fuorigioco nel calcio?",
   "How tall is the Eiffel Tower?",
   "Who discovered penicillin?",
-  // Added after the first measurement (31 Dec 2026), never used to tune the prompts.
+  // Added after the first measurement (31 Dec 2026).
   "Quanto è grande Giove?",
   "Quanto è alta la Torre di Pisa?",
   "Quanti denti ha un adulto?",
@@ -48,5 +48,33 @@ export const QUESTIONS = [
   "Chi ha composto le Quattro Stagioni?",
   "Come si forma un vulcano?",
   "Che cos'è il DNA?",
-  "Why do leaves change colour in autumn?"
+  "Why do leaves change colour in autumn?",
+  // Added after the second measurement (31 Dec 2026), never used to tune the prompts.
+  "Quanto è grande la Russia?",
+  "Quanti anni ha l'universo?",
+  "Quanto corre un ghepardo?",
+  "Quanto pesa la Terra?",
+  "Quante lingue si parlano nel mondo?",
+  "Quanto è lungo l'equatore?",
+  "Chi era Giulio Cesare?",
+  "Chi ha inventato la lampadina?",
+  "Quando è finita la seconda guerra mondiale?",
+  "Chi era Maria Montessori?",
+  "Come è nata l'Unione europea?",
+  "Chi ha scritto I promessi sposi?",
+  "Perché le foglie sono verdi?",
+  "Come si formano le maree?",
+  "Come funziona una batteria?",
+  "Perché il ferro arrugginisce?",
+  "Come respirano i pesci?",
+  "Perché i gatti fanno le fusa?",
+  "Come si fa il parmigiano?",
+  "Quante giocatrici ci sono in una squadra di pallavolo?",
+  "Dove si trova Machu Picchu?",
+  "Qual è la capitale dell'Australia?",
+  "What causes earthquakes?",
+  "Who painted Guernica?"
 ];
+
+/** How many questions, from the first, were looked at while changing the prompts. */
+export const TUNED = 48;

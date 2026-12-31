@@ -92,13 +92,24 @@ describe("round check", () => {
   });
   it("drops only the bad sentences when a good round is left, and keeps the errors on the right ones", async () => {
     const { service, llm } = await ready();
-    llm.reallyFalse = [GALILEO.sentences[0]!]; // nobody planted it
+    llm.reallyFalse = [GALILEO.sentences[1]!]; // nobody planted it
     llm.reallyTrue = [GALILEO.sentences[2]!]; // planted, but true
     const g = await service.generate(USER, { question: QUESTION });
     if (g.status !== "ok") throw new Error("setup");
-    expect(g.sentences).toEqual([1, 3, 4].map(i => GALILEO.sentences[i]));
+    expect(g.sentences).toEqual([0, 3, 4].map(i => GALILEO.sentences[i]));
     expect(unseal<Exercise>(KEY, "exercise", USER.sub, g.token, Date.parse("2026-11-11T10:00:00Z")).errors).toEqual([{ ...GALILEO.errors[1], sentence: 1 }]);
     expect(llm.calls).toHaveLength(3); // no second writing
+  });
+  it("writes again when the opening is gone, and keeps the shortened round if the new one is no better", async () => {
+    const { service, llm } = await ready();
+    llm.reallyFalse = [GALILEO.sentences[0]!];
+    const other = { ...GALILEO, sentences: ["Galileo osservò Giove nel 1610.", ...GALILEO.sentences.slice(1)] };
+    llm.rounds = [GALILEO, other];
+    expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", sentences: other.sentences });
+    for (const second of [SUN, GALILEO, "not a round", { status: "refused" }]) {
+      llm.rounds = [GALILEO, second];
+      expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "ok", sentences: GALILEO.sentences.slice(1) });
+    }
   });
   it("rejects a round with too little left", async () => {
     const { service, llm } = await ready();
