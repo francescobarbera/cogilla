@@ -1,6 +1,6 @@
 import { logUsage } from "./log.js";
 
-/** Minimal OpenRouter chat client. Server-side only: the key is read from Secrets Manager by the Lambda. */
+/** Minimal OpenRouter chat client. Server-side only: the key is read from Parameter Store by the Lambda. */
 export interface ChatMessage { role: "system" | "user"; content: string }
 
 export interface Llm {

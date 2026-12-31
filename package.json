@@ -2,13 +2,12 @@
   "name": "deficienza-artificiale",
   "private": true,
   "type": "module",
-  "workspaces": ["backend", "infra", "frontend", "e2e"],
+  "workspaces": ["backend", "frontend", "e2e"],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
     "test": "npm run test --workspaces --if-present",
-    "build": "npm run build -w frontend",
-    "synth": "npm run synth -w infra",
+    "build": "npm run build -w backend && npm run build -w frontend",
     "e2e": "npm run e2e -w e2e"
   },
   "devDependencies": {

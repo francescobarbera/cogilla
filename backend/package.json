@@ -5,16 +5,18 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "evals": "tsx evals/run.ts"
+    "evals": "tsx evals/run.ts",
+    "build": "node build.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1197.0",
     "@aws-sdk/client-dynamodb": "^3.1197.0",
-    "@aws-sdk/client-secrets-manager": "^3.1197.0",
+    "@aws-sdk/client-ssm": "^3.1197.0",
     "@aws-sdk/lib-dynamodb": "^3.1197.0"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.166",
-    "aws-sdk-client-mock": "^4.1.0"
+    "aws-sdk-client-mock": "^4.1.0",
+    "esbuild": "^0.28.2"
   }
 }
