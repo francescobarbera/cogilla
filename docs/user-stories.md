@@ -35,7 +35,7 @@ Model calls per exercise: 1 generate (1 credit) + up to 2 defence rounds per obj
 - 1 credit = 1 generated answer. Default 5/day, set by Lambda env var, reset at midnight Europe/Rome.
 - Counter visible; at 0 the textarea is disabled with the reset time.
 - Enforced server-side (Cognito JWT + DynamoDB atomic counter). Failed generation refunds the credit.
-- OpenRouter key has a monthly credit limit as the cost safety net.
+- OpenRouter key has a daily credit limit as the cost safety net.
 
 **S6 — Safe and honest.** As the owner I keep the key secret and the content suitable for 14+.
 - All model calls via Lambda; key never in the browser; model id from env var.

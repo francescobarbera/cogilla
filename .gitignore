@@ -14,3 +14,12 @@ design/screenshots/
 ios/build/
 xcuserdata/
 *.xcresult
+
+# OpenTofu: values, records and first-run imports stay private (tofu/README.md)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfbackend
+tofu/imports.tf
