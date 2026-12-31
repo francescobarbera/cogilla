@@ -44,8 +44,8 @@ These are created by hand, then saved with `./save-keys.sh`:
 
 | Name | Where to create it | What it needs |
 |---|---|---|
-| `/cogilla/keys/cloudflare` | Cloudflare, My Profile, API Tokens | Zone Edit and DNS Edit, only on this domain |
-| `/cogilla/keys/openrouter` | OpenRouter, the Cogilla workspace, Keys, Management keys | Custom access: Read & Write on API keys and Workspaces. To build from zero there is no workspace yet: create it in the account's settings instead |
+| `/cogilla/keys/cloudflare` | Cloudflare, Access management, Account API tokens | Zone Edit and DNS Edit, only on this domain |
+| `/cogilla/keys/openrouter` | openrouter.ai/settings/management-keys | Custom access: Read & Write on API keys and Workspaces. It works on every workspace of the account: only organizations can limit it to one |
 | `/cogilla/keys/google-client-secret` | Google, see "By hand" | |
 | `/cogilla/owner/porkbun-api-key`, `/cogilla/owner/porkbun-secret-key` | porkbun.com/account/api | Permissions `read` and `domains`, only on this domain. Turn on API access in the domain's settings. Read only by the private repository, never by GitHub |
 
