@@ -54,7 +54,8 @@ export class OpenRouterClient implements Llm {
         body: JSON.stringify({
           model: this.o.model,
           messages,
-          temperature: 0.7,
+          // Models that think refuse a temperature of their own.
+          ...(this.o.effort ? {} : { temperature: 0.7 }),
           // Thinking counts as output, so it needs room of its own.
           max_tokens: this.o.effort ? 6000 : 1800,
           response_format: { type: "json_object" },

@@ -5,7 +5,8 @@
  *   --arms <which models write and check: base, think, check, both>  --quick (no vague objections)
  *   --drafts <rounds written at once, to keep the best>
  *   --mix <folder of .txt files: one more version whose drafts take turns with all of them>
- *   --writer, --chooser <model:effort, for --mix: who writes the drafts, and who picks the best instead of checking each>
+ *   --game (the setup of the live game: use it with --drafts 2 --arms "")
+ *   --writer, --chooser, --defender <model:effort, for --mix: who writes the drafts, and who picks the best instead of checking each>
  *   --via claude (the Claude plan signed in on this computer, no OpenRouter and no key; dollars are then what it would have cost)  --parallel <rounds at once>
  *   --repeat <times for the hand-written rounds>  --max-usd <cap>
  */
@@ -17,6 +18,7 @@ import { parseArgs } from "node:util";
 import { type Exercise, type PlantedError, TRICKS } from "../src/exercise.js";
 import { type ChatMessage, OpenRouterClient, type OpenRouterOptions } from "../src/openrouter.js";
 import { parseVerify, verifyMessages, WRITE_ROUND } from "../src/prompts.js";
+import { type Recipe, RECIPES } from "../src/recipes.js";
 import { MemoryUserStore } from "../src/store.js";
 import { unseal } from "../src/token.js";
 import { claudeFetch, planStopped } from "./claude-cli.js";
@@ -27,7 +29,7 @@ import { QUESTIONS, TUNED } from "./questions.js";
 
 const { values: opt } = parseArgs({ options: {
   baseline: { type: "string" }, arms: { type: "string", default: "base" }, quick: { type: "boolean", default: false },
-  from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, mix: { type: "string" }, writer: { type: "string" }, chooser: { type: "string" }, questions: { type: "string", default: "1000" }, final: { type: "boolean", default: false },
+  from: { type: "string", default: "0" }, step: { type: "string", default: "1" }, variants: { type: "string" }, mix: { type: "string" }, writer: { type: "string" }, chooser: { type: "string" }, defender: { type: "string" }, questions: { type: "string", default: "1000" }, final: { type: "boolean", default: false }, game: { type: "boolean", default: false },
   drafts: { type: "string", default: "1" }, via: { type: "string", default: "openrouter" }, parallel: { type: "string", default: "8" }, repeat: { type: "string", default: "2" }, "max-usd": { type: "string", default: "2" }
 } });
 const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
@@ -68,7 +70,6 @@ async function pool<T, R>(items: T[], work: (item: T) => Promise<R>, size = Numb
 const judge = makeJudge(paidFetch("judge"), apiKey, judgeModel);
 
 /* ---------- rounds through a version of the app ---------- */
-interface Recipe { name: string; text: string }
 type AnyService = typeof import("../src/service.js").Service;
 interface Written { sentences: string[]; errors: PlantedError[]; recipe?: string }
 interface Round {
@@ -78,7 +79,7 @@ interface Round {
   sentences?: string[]; errors?: PlantedError[]; tip?: string; judged?: Judgement | null;
   concededWhenRight?: boolean; concededWhenVague?: boolean; rightReply?: string; vagueReply?: string;
 }
-async function playRounds(label: string, src: string, questions: string[], models: Partial<Record<"writer" | "checker" | "chooser", Pick<OpenRouterOptions, "model" | "effort">>> = {}, writeRound = WRITE_ROUND, recipes?: Recipe[]): Promise<Round[]> {
+async function playRounds(label: string, src: string, questions: string[], models: Partial<Record<"writer" | "checker" | "chooser" | "defender", Pick<OpenRouterOptions, "model" | "effort">>> = {}, writeRound = WRITE_ROUND, recipes?: Recipe[]): Promise<Round[]> {
   const { Service } = await import(pathToFileURL(path.join(src, "service.ts")).href) as { Service: AnyService };
   const key = randomBytes(32);
   return pool(questions, async question => {
@@ -94,7 +95,7 @@ async function playRounds(label: string, src: string, questions: string[], model
       return out;
     } });
     const other = (o?: Pick<OpenRouterOptions, "model" | "effort">) => o && recorded(new OpenRouterClient({ ...o, apiKey: async () => apiKey, fetchFn: paidFetch(label) }));
-    const player = () => new Service({ store: new MemoryUserStore(), llm: recorded(real), writer: other(models.writer), checker: other(models.checker), chooser: other(models.chooser), tokenKey: async () => key, dailyLimit: 20, drafts: Number(opt.drafts), recipes: recipes?.map(r => r.text), modelDailyLimit: 1000, identity: {} as never });
+    const player = () => new Service({ store: new MemoryUserStore(), llm: recorded(real), writer: other(models.writer), checker: other(models.checker), chooser: other(models.chooser), defender: other(models.defender), tokenKey: async () => key, dailyLimit: 20, drafts: Number(opt.drafts), recipes: recipes?.map(r => r.text), modelDailyLimit: 1000, identity: {} as never });
     const service = player();
     await service.consent(user, { accepted: true });
     const started = performance.now();
@@ -179,7 +180,8 @@ const texts = (folder: string) => readdirSync(folder).filter(f => f.endsWith(".t
 const versions: { label: string; src: string; models?: Models; writeRound?: string; recipes?: Recipe[] }[] = [
   ...(opt.baseline ? [{ label: "before", src: path.resolve(opt.baseline) }] : []),
   ...opt.arms.split(",").filter(Boolean).map(arm => { if (!(arm in ARMS)) throw new Error(`unknown arm ${arm}`); return { label: `now, ${arm}`, src, models: ARMS[arm] }; }),
-  ...(opt.mix ? [{ label: `mix of ${path.basename(opt.mix)}`, src, recipes: texts(opt.mix), models: { writer: as(opt.writer), chooser: as(opt.chooser) } }] : []),
+  ...(opt.game ? [{ label: "the game", src, recipes: RECIPES, models: { writer: strong, chooser: strong, defender: strong } }] : []),
+  ...(opt.mix ? [{ label: `mix of ${path.basename(opt.mix)}`, src, recipes: texts(opt.mix), models: { writer: as(opt.writer), chooser: as(opt.chooser), defender: as(opt.defender) } }] : []),
   ...(opt.variants ? texts(opt.variants).map(t => ({ label: `variant ${t.name}`, src, writeRound: t.text })) : [])
 ];
 const played: Round[][] = [];

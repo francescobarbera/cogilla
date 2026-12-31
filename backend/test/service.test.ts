@@ -108,6 +108,14 @@ describe("round check", () => {
     expect(seen).toHaveLength(2);
     expect(llm.calls).toHaveLength(7); // content check + 6 writings: the chooser replaces the checks
   });
+  it("keeps a faultless draft whole when the chooser wants to cut a sentence the round needs", async () => {
+    const answer = { versioni: [{ id: 0, difetto: "" }], scelta: 0, togli: [2] }; // the planted sentence itself
+    const good = await ready({ chooser: { json: async () => answer } });
+    expect(await good.service.generate(USER, { question: QUESTION })).toMatchObject({ sentences: GALILEO.sentences });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const bad = await ready({ chooser: { json: async () => ({ ...answer, versioni: [{ id: 0, difetto: "frase falsa" }] }) } });
+    await expect(bad.service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502 });
+  });
   it("writes the round again when the answer or its check is unusable", async () => {
     const { service, llm } = await ready();
     vi.spyOn(console, "error").mockImplementation(() => {});

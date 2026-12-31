@@ -45,3 +45,7 @@ export const MIN_SENTENCES = 3;
 export const CHOICE_SIZE = 4;
 /** The planted sentence is asked for at a random index from 1 to this one: the first sentence answers the question, and it is true. */
 export const LAST_PLACE = 5;
+/** How many rounds are written at once for a question, to show the best. */
+export const DRAFTS = 2;
+/** Writes the rounds, chooses the best and answers the objections. The model in OPENROUTER_MODEL does the rest. */
+export const ROUND_MODEL = "anthropic/claude-sonnet-5.6";

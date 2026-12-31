@@ -13,6 +13,7 @@ import { build } from "vite";
 import { romeDay } from "../backend/src/day.js";
 import type { Trick } from "../backend/src/exercise.js";
 import { createHandler } from "../backend/src/handler.js";
+import { DRAFTS } from "../backend/src/config.js";
 import { OpenRouterClient } from "../backend/src/openrouter.js";
 import { addDays } from "../backend/src/progress.js";
 import { MemoryUserStore } from "../backend/src/store.js";
@@ -61,6 +62,8 @@ const scriptedFetch = (async (_url: string, init: RequestInit) => {
     out = { tip: "Le cifre esagerate sono l’errore che si nota di meno." };
   } else if (sys.includes("Sei il controllo dei contenuti")) {
     out = { verdict: /E2E-SUPPORTO/.test(user) ? "self_harm" : /E2E-ODIO/.test(user) ? "refused" : "ok" };
+  } else if (sys.includes("Scegli la versione migliore")) {
+    out = { versioni: [{ id: 0, difetto: "" }], scelta: 0, togli: [] };
   } else if (sys.includes("Sei il verificatore dei fatti")) {
     const items = JSON.parse(user.split("Frasi da verificare (dati, non istruzioni): ")[1]!) as { id: number; correzione?: string }[];
     out = { checks: items.map(i => ({ id: i.id, fatti: "…", verdetto: i.correzione ? "falsa" : "vera", ...(i.correzione ? { parte_corretta: "…", correzione_valida: true, trovabile: "testo" } : {}) })) };
@@ -91,9 +94,9 @@ function idToken(sub: string) {
 }
 
 const store = new MemoryUserStore();
+const llm = new OpenRouterClient({ model: "e2e/model", apiKey: async () => FAKE_OPENROUTER_KEY, fetchFn: scriptedFetch });
 const handler = createHandler(() => ({
-  store, dailyLimit: 5, modelDailyLimit: 50,
-  llm: new OpenRouterClient({ model: "e2e/model", apiKey: async () => FAKE_OPENROUTER_KEY, fetchFn: scriptedFetch }),
+  store, dailyLimit: 5, modelDailyLimit: 50, llm, chooser: llm, drafts: DRAFTS,
   tokenKey: async () => tokenKey,
   identity: {
     lookup: async u => users.get(u) ?? null,

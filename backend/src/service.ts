@@ -27,6 +27,8 @@ export interface Deps {
   drafts?: number;
   /** A stronger model that picks the best of every CHOICE_SIZE drafts, or none; it replaces the check of each draft. */
   chooser?: Llm;
+  /** Answers the objections; the main model when missing. */
+  defender?: Llm;
   /** Ways of writing a round, each with its own kinds of error. Every draft takes another one, so rounds are not all alike. */
   recipes?: string[];
   identity: Identity;
@@ -273,7 +275,7 @@ export class Service {
 
   /** One model call per objection, so a prompt only ever carries the truth of the sentence it is about. */
   private async defendOne(u: User, ex: Exercise, item: DefenceItem): Promise<DefenceReply> {
-    const [r] = parseDefence(await this.callModel(u, defenceMessages(ex, [item])), ex, [item]);
+    const [r] = parseDefence(await this.callModel(u, defenceMessages(ex, [item]), undefined, this.d.defender), ex, [item]);
     if (!r) throw new LlmError("invalid_defence_item");
     return r;
   }
