@@ -17,6 +17,8 @@ describe("auth claims", () => {
     expect(userFromEvent(ev("GET /me", undefined, { sub: "x" }))).toBeNull();
     expect(userFromEvent(ev("GET /me", undefined, { ...CLAIMS, token_use: "access" }))).toBeNull();
     expect(userFromEvent(ev("GET /me", undefined, CLAIMS), ["other-client"])).toBeNull();
+    // A missing setting must close the API, not open it.
+    expect(userFromEvent(ev("GET /me", undefined, CLAIMS), [])).toBeNull();
     expect(userFromEvent(ev("GET /me", undefined, CLAIMS), ["client-1"])).toEqual({ sub: "sub-123", username: "Google_123" });
     // the site and the iPhone app have different app clients
     expect(userFromEvent(ev("GET /me", undefined, { ...CLAIMS, aud: "client-ios" }), ["client-1", "client-ios"])).toEqual({ sub: "sub-123", username: "Google_123" });

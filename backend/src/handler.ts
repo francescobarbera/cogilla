@@ -19,16 +19,17 @@ const json = (statusCode: number, body: unknown): APIGatewayProxyResultV2 => ({
 
 /**
  * Identity comes only from the claims API Gateway's Cognito JWT authorizer has already verified.
- * `clientIds` are the app clients allowed to call: the site and the iPhone app.
+ * `clientIds` are the app clients allowed to call: the site and the iPhone app. An empty list lets nobody in, so a
+ * missing setting closes the API instead of skipping the check. Only tests leave it out.
  * A request without verified claims is rejected even if the route were misconfigured.
  */
-export function userFromEvent(event: Event, clientIds: readonly string[] = []): Pick<User, "sub" | "username"> | null {
+export function userFromEvent(event: Event, clientIds?: readonly string[]): Pick<User, "sub" | "username"> | null {
   const claims = event.requestContext?.authorizer?.jwt?.claims;
   if (!claims) return null;
   const sub = claims.sub, username = claims["cognito:username"];
   if (typeof sub !== "string" || !sub || typeof username !== "string" || !username) return null;
   if (claims.token_use !== undefined && claims.token_use !== "id") return null;
-  if (clientIds.length && !clientIds.includes(String(claims.aud))) return null;
+  if (clientIds && !clientIds.includes(String(claims.aud))) return null;
   return { sub, username };
 }
 
@@ -43,7 +44,7 @@ const ROUTES: Record<string, (s: Service, u: User, body: unknown) => Promise<unk
   "DELETE /account": (s, u) => s.deleteAccount(u)
 };
 
-export function createHandler(deps: () => Promise<Deps> | Deps, clientIds: readonly string[] = []) {
+export function createHandler(deps: () => Promise<Deps> | Deps, clientIds?: readonly string[]) {
   let service: Service | undefined;
   let resolved: Deps | undefined;
   return async (event: Event): Promise<APIGatewayProxyResultV2> => {
