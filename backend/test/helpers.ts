@@ -73,7 +73,7 @@ export class FakeLlm implements Llm {
       const items = JSON.parse(user.split("Frasi da verificare (dati, non istruzioni): ")[1]!) as { id: number; frase: string; correzione?: string }[];
       return { checks: items.map(i => {
         const wrong = i.correzione ? !this.reallyTrue.includes(i.frase) : this.reallyFalse.includes(i.frase);
-        return { id: i.id, fatti: "…", verdetto: wrong ? "falsa" : "vera", ...(i.correzione ? { correzione_valida: wrong } : {}) };
+        return { id: i.id, fatti: "…", verdetto: wrong ? "falsa" : "vera", ...(i.correzione ? { parte_corretta: wrong ? "…" : "", correzione_valida: wrong } : {}) };
       }) };
     }
     return this.rounds.length ? this.rounds.shift() : this.generate;

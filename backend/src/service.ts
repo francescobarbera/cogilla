@@ -116,8 +116,8 @@ export class Service {
 
   /**
    * A round reaches the player only after a second model call has confirmed its facts: every planted error is
-   * really wrong and well explained, and no other sentence is wrong. A rejected round is written again once;
-   * if that one is rejected too, or the check itself fails, generation fails and the domanda is refunded.
+   * really wrong and well explained, and no other sentence is wrong. Sentences that fail are dropped; if too
+   * little is left the round is written again once, and if that one is rejected too, or the check itself fails, generation fails and the domanda is refunded.
    */
   private async verifiedRound(u: User, question: string): Promise<Generated> {
     const deadline = performance.now() + GENERATE_BUDGET_MS;
@@ -126,9 +126,9 @@ export class Service {
     let round = await this.checkAndGenerate(u, question);
     for (let attempt = 1; round.status === "ok"; attempt++) {
       const { sentences, errors } = round;
-      const faults = parseVerify(await this.callModel(u, verifyMessages(sentences, errors), timeout()), sentences, errors);
-      if (!faults.falseErrors && !faults.hiddenErrors) return round;
-      logUsage("round_rejected", { attempt, ...faults });
+      const { round: good, ...faults } = parseVerify(await this.callModel(u, verifyMessages(sentences, errors), timeout()), sentences, errors);
+      if (faults.falseErrors || faults.hiddenErrors) logUsage(good ? "round_trimmed" : "round_rejected", { attempt, ...faults });
+      if (good) return { ...round, ...good };
       if (attempt >= ROUND_ATTEMPTS || left() < RETRY_MIN_MS) throw new LlmError("invalid_round");
       round = parseGenerated(await this.callModel(u, generateMessages(question), timeout()));
     }

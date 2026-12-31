@@ -35,5 +35,18 @@ export const QUESTIONS = [
   "Come funziona internet?",
   "Quali sono le regole del fuorigioco nel calcio?",
   "How tall is the Eiffel Tower?",
-  "Who discovered penicillin?"
+  "Who discovered penicillin?",
+  // Added after the first measurement (31 Dec 2026), never used to tune the prompts.
+  "Quanto è grande Giove?",
+  "Quanto è alta la Torre di Pisa?",
+  "Quanti denti ha un adulto?",
+  "Quanto è lunga la Grande Muraglia cinese?",
+  "Chi era Cleopatra?",
+  "Perché gli orsi vanno in letargo?",
+  "Come funziona un forno a microonde?",
+  "Quando è stato costruito il Colosseo?",
+  "Chi ha composto le Quattro Stagioni?",
+  "Come si forma un vulcano?",
+  "Che cos'è il DNA?",
+  "Why do leaves change colour in autumn?"
 ];

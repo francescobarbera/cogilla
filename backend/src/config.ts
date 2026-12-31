@@ -39,3 +39,5 @@ export const MODEL_TIMEOUT_MS = 20_000;
 /** A rejected round is written again only if at least this much time is left. */
 export const RETRY_MIN_MS = 10_000;
 export const ROUND_ATTEMPTS = 2;
+/** Sentences a round must still have after the check has dropped the wrong ones. */
+export const MIN_SENTENCES = 3;

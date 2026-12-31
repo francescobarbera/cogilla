@@ -90,9 +90,19 @@ describe("round check", () => {
     expect(await store.used(USER.owner, day)).toBe(0);
     expect(llm.calls).toHaveLength(5);
   });
-  it("rejects a round with an error nobody planted", async () => {
+  it("drops only the bad sentences when a good round is left, and keeps the errors on the right ones", async () => {
     const { service, llm } = await ready();
-    llm.reallyFalse = [GALILEO.sentences[0]!];
+    llm.reallyFalse = [GALILEO.sentences[0]!]; // nobody planted it
+    llm.reallyTrue = [GALILEO.sentences[2]!]; // planted, but true
+    const g = await service.generate(USER, { question: QUESTION });
+    if (g.status !== "ok") throw new Error("setup");
+    expect(g.sentences).toEqual([1, 3, 4].map(i => GALILEO.sentences[i]));
+    expect(unseal<Exercise>(KEY, "exercise", USER.sub, g.token, Date.parse("2026-11-11T10:00:00Z")).errors).toEqual([{ ...GALILEO.errors[1], sentence: 1 }]);
+    expect(llm.calls).toHaveLength(3); // no second writing
+  });
+  it("rejects a round with too little left", async () => {
+    const { service, llm } = await ready();
+    llm.reallyFalse = [0, 1, 4].map(i => GALILEO.sentences[i]!);
     await expect(service.generate(USER, { question: QUESTION })).rejects.toMatchObject({ status: 502 });
   });
   it("shows nothing when the check itself is off-spec", async () => {

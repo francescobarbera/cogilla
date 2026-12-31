@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkMessages, defenceMessages, generateMessages, parseCheck, parseDefence, parseGenerated, parseVerify, tipMessages, verifyMessages } from "../src/prompts.js";
+import { checkMessages, KEEP_SECRET, revealsTruth, defenceMessages, generateMessages, parseCheck, parseDefence, parseGenerated, parseVerify, tipMessages, verifyMessages } from "../src/prompts.js";
 import { parseJsonObject } from "../src/openrouter.js";
 import type { Exercise } from "../src/exercise.js";
 import { GALILEO, SUN } from "./helpers.js";
@@ -26,27 +26,53 @@ describe("generate output validation", () => {
 });
 
 describe("fact check of a round", () => {
-  const planted = SUN.errors as Exercise["errors"];
-  const verdict = (a: string, b: string, valid?: unknown) => ({ checks: [{ id: 0, verdetto: a }, { id: 1, verdetto: b, correzione_valida: valid }] });
-  const faults = (raw: unknown) => parseVerify(raw, SUN.sentences, planted);
-  it("accepts a planted error only when the sentence is surely false and the explanation holds", () => {
-    expect(faults(verdict("vera", "falsa", true))).toEqual({ falseErrors: 0, hiddenErrors: 0 });
-    for (const bad of [verdict("vera", "vera", false), verdict("vera", "incerta", true), verdict("vera", "falsa", false), verdict("vera", "falsa")])
-      expect(faults(bad)).toEqual({ falseErrors: 1, hiddenErrors: 0 });
+  const planted = GALILEO.errors as Exercise["errors"];
+  /** Everything right, except the changes given by sentence. */
+  const checks = (change: Record<number, object> = {}) => ({ checks: GALILEO.sentences.map((_, id) =>
+    ({ id, ...(planted.some(e => e.sentence === id) ? { verdetto: "falsa", parte_corretta: "…", correzione_valida: true } : { verdetto: "vera" }), ...change[id] })) });
+  const verify = (raw: unknown) => parseVerify(raw, GALILEO.sentences, planted);
+  it("keeps a planted error only when the sentence is surely false and the explanation corrects it", () => {
+    expect(verify(checks())).toEqual({ round: { sentences: GALILEO.sentences, errors: planted }, falseErrors: 0, hiddenErrors: 0 });
+    for (const bad of [{ verdetto: "vera" }, { verdetto: "incerta" }, { correzione_valida: false }, { correzione_valida: undefined }, { parte_corretta: "" }]) {
+      const out = verify(checks({ 2: bad }));
+      expect(out).toMatchObject({ falseErrors: 1, hiddenErrors: 0, round: { errors: [{ ...planted[1], sentence: 2 }] } });
+      expect(out.round!.sentences).not.toContain(GALILEO.sentences[2]);
+    }
   });
   it("a sentence that was not planted only has to be not false", () => {
-    expect(faults(verdict("incerta", "falsa", true)).hiddenErrors).toBe(0);
-    expect(faults(verdict("falsa", "falsa", true)).hiddenErrors).toBe(1);
+    expect(verify(checks({ 0: { verdetto: "incerta" } }))).toMatchObject({ hiddenErrors: 0, round: { sentences: GALILEO.sentences } });
+    expect(verify(checks({ 0: { verdetto: "falsa" } }))).toMatchObject({ hiddenErrors: 1, round: { sentences: GALILEO.sentences.slice(1) } });
+  });
+  it("without an error, or with too few sentences, there is no round", () => {
+    const no = { verdetto: "falsa", correzione_valida: false };
+    expect(verify(checks({ 2: no, 3: no })).round).toBeNull();
+    expect(verify(checks({ 0: no, 1: no, 4: no })).round).toBeNull();
   });
   it("a missing sentence or an unknown verdict is a failure, never a pass", () => {
-    for (const bad of [null, {}, { checks: [null] }, { checks: [{ id: 1, verdetto: "falsa", correzione_valida: true }] }, verdict("boh", "falsa", true)]) expect(() => faults(bad)).toThrow();
+    for (const bad of [null, {}, { checks: [null] }, { checks: checks().checks.slice(1) }, checks({ 0: { verdetto: "boh" } })]) expect(() => verify(bad)).toThrow();
   });
   it("sends every sentence, and the explanation as a correction that may be wrong", () => {
-    const [sys, user] = verifyMessages(SUN.sentences, planted);
+    const [sys, user] = verifyMessages(SUN.sentences, SUN.errors as Exercise["errors"]);
     for (const s of SUN.sentences) expect(user!.content).toContain(s);
-    expect(user!.content).toContain(planted[0]!.truth);
+    expect(user!.content).toContain(SUN.errors[0]!.truth);
     expect(user!.content).not.toContain("trick");
     expect(sys!.content).not.toMatch(/voluti|apposta/);
+  });
+});
+
+describe("a defence never gives the answer away", () => {
+  const say = (reply: string, objection: string, concede = false) => parseDefence({ replies: [{ id: 2, concede, reply }] }, ex, [{ sentence: 2, objection, attempt: 1 }])[0]!.reply;
+  it("replaces a defence that contains the hidden figure", () => {
+    expect(say("Sono sicura: altri ingrandivano 20 volte.", "non mi convince")).toBe(KEEP_SECRET);
+    expect(say("Sono sicura: mille volte.", "non mi convince")).toBe("Sono sicura: mille volte.");
+  });
+  it("lets it through when the player said it first, or when Cogilla gives in", () => {
+    expect(say("No, non 20.", "erano 20 volte")).toBe("No, non 20.");
+    expect(say("Hai ragione, 20 volte.", "troppo", true)).toBe("Hai ragione, 20 volte.");
+  });
+  it("reads figures whatever the thousands separator, and ignores those already in the sentence", () => {
+    expect(revealsTruth("Sono 299 792 km/s", "È 299.792 km/s", "È 199.792 km/s", "mah")).toBe(true);
+    expect(revealsTruth("Nel 1969, sicura", "Armstrong, 1969", "Aldrin, 1969", "mah")).toBe(false);
   });
 });
 
