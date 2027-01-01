@@ -30,7 +30,7 @@ data "aws_iam_policy_document" "api" {
     resources = [aws_ssm_parameter.token_key.arn, aws_ssm_parameter.openrouter.arn]
   }
   statement {
-    actions   = ["cognito-idp:AdminGetUser", "cognito-idp:AdminUserGlobalSignOut", "cognito-idp:AdminDeleteUser"]
+    actions   = ["cognito-idp:AdminGetUser", "cognito-idp:AdminUserGlobalSignOut", "cognito-idp:AdminDeleteUser", "cognito-idp:DescribeUserPool"]
     resources = [aws_cognito_user_pool.players.arn]
   }
 }

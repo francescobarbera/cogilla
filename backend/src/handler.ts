@@ -1,9 +1,9 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from "aws-lambda";
-import { AdminDeleteUserCommand, AdminGetUserCommand, AdminUserGlobalSignOutCommand, CognitoIdentityProviderClient, UserNotFoundException } from "@aws-sdk/client-cognito-identity-provider";
+import { AdminDeleteUserCommand, AdminGetUserCommand, AdminUserGlobalSignOutCommand, CognitoIdentityProviderClient, DescribeUserPoolCommand, UserNotFoundException } from "@aws-sdk/client-cognito-identity-provider";
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { DRAFTS, dailyLimitFromEnv, modelDailyLimitFromEnv, ROUND_MODEL } from "./config.js";
 import { googleIdFromIdentities, type Identity, ownerKey } from "./identity.js";
-import { logEvent } from "./log.js";
+import { logEvent, logUsage } from "./log.js";
 import { OpenRouterClient } from "./openrouter.js";
 import { RECIPES } from "./recipes.js";
 import { ApiError, type Deps, Service, type User } from "./service.js";
@@ -137,4 +137,18 @@ export function cognitoIdentity(cognito: CognitoIdentityProviderClient, userPool
   };
 }
 
-export const handler = createHandler(productionDeps, (process.env.USER_POOL_CLIENT_IDS ?? "").split(",").filter(Boolean));
+/** Logs how many accounts exist, for the dashboard: only the total, which Cognito keeps by itself. */
+export async function countUsers(cognito: CognitoIdentityProviderClient, userPoolId: string): Promise<void> {
+  try {
+    const out = await cognito.send(new DescribeUserPoolCommand({ UserPoolId: userPoolId }));
+    logUsage("registered_users", { count: out.UserPool?.EstimatedNumberOfUsers });
+  } catch (e) {
+    logEvent("count_failed", (e as { name?: string }).name);
+  }
+}
+
+const api = createHandler(productionDeps, (process.env.USER_POOL_CLIENT_IDS ?? "").split(",").filter(Boolean));
+
+/** The hourly schedule in tofu/monitoring.tf sends `task`. Requests from the internet cannot: API Gateway builds their event. */
+export const handler = async (event: Event | { task: "count_users" }): Promise<APIGatewayProxyResultV2 | void> =>
+  "task" in event ? countUsers(new CognitoIdentityProviderClient({}), process.env.USER_POOL_ID ?? "") : api(event);
