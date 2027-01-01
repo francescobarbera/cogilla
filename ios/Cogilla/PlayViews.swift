@@ -140,6 +140,7 @@ struct AskView: View {
             case .rephrase: Notice(icon: "info.circle", title: t("ask.rephrase.title"), message: t("ask.rephrase.body")) { NotCharged(text: left) }
             case .refused: Notice(icon: "", warning: true, title: t("ask.refused.title"), message: t("ask.refused.body")) { NotCharged(text: left) }
             case .limit: Notice(icon: "clock", title: t("model.limit.title"), message: t("model.limit.body")) { NotCharged(text: t("ask.notCharged.short")) }
+            case .budget: Notice(icon: "clock", title: t("budget.title"), message: model.budgetMessage) { NotCharged(text: t("ask.notCharged.short")) }
             case .error: Notice(icon: "", warning: true, title: t("ask.error.title"), message: t("ask.error.body"))
             case .errorUnknown: Notice(icon: "", warning: true, title: t("ask.error.title"), message: t("ask.error.unknown.body"))
             case .selfHarm: Helplines()
@@ -202,6 +203,7 @@ struct AnswerView: View {
             .animation(.easeOut(duration: 0.24), value: model.marks)
 
             if model.failure == .limit { Notice(icon: "clock", title: t("model.limit.title"), message: t("model.limit.body")) }
+            if model.failure == .budget { Notice(icon: "clock", title: t("budget.title"), message: "\(model.budgetMessage) \(t("budget.review"))") }
             if model.failure == .error { RetryNotice(prefix: "answer.error") { await model.retryAction() } }
             if model.allOver { Notice(icon: "checkmark", title: t("defence.done"), message: t("defence.allClosed")) }
         }

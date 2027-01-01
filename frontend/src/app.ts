@@ -8,7 +8,7 @@ import { fmtNumber, t as T } from "./i18n.js";
 import { cogilla, type Mood } from "./mascot.js";
 import { createStage } from "./motion.js";
 import { canSharePng, drawPagella, savePng, toPng } from "./pagella.js";
-import { progressPage } from "./progress.js";
+import { fmt, progressPage } from "./progress.js";
 
 /*
  * The screens keep the structure of the first mock (design/app.js): one column, the same states and copy keys,
@@ -25,7 +25,7 @@ const HELPLINES = [["azzurro", "19696"], ["amico", "02 2327 2327"], ["emergency"
 const PH = [1, 2, 3, 4, 5].map(n => T("ask.placeholder." + n));
 
 type Screen = "landing" | "consent" | "news" | "ask" | "answer" | "review" | "progress" | "privacy" | "about" | "blocked";
-type AskStatus = "idle" | "empty" | "loading" | "rephrase" | "refused" | "self_harm" | "error" | "none" | "limit";
+type AskStatus = "idle" | "empty" | "loading" | "rephrase" | "refused" | "self_harm" | "error" | "none" | "limit" | "budget";
 type MarkState = "draft" | "pending" | "defended" | "insisting" | "conceded" | "closed" | "gaveup";
 interface Round { user: string; ai: string; verdict: "concede" | "defend" }
 interface Mark { text: string; rounds: Round[]; state: MarkState; err: boolean; insistText: string }
@@ -41,7 +41,9 @@ export interface State {
   /** The last generate failed without a confirmed refund. */
   askErrorUnknown: boolean; deleteErr: boolean;
   askText: string; askStatus: AskStatus; question: string; sentences: string[]; token: string;
-  marks: Record<number, Mark>; contestHint: boolean; thinking: boolean; actionError: false | "error" | "limit";
+  marks: Record<number, Mark>; contestHint: boolean; thinking: boolean; actionError: false | "error" | "limit" | "budget";
+  /** The day the AI answers again after its budget ran out; empty when unknown. */
+  resumes: string;
   review: Review | null; reviewStatus: "idle" | "loading" | "error";
   progress: Progress | null; progressStatus: "idle" | "loading" | "error";
   /** Index of the week shown, the day picked in it, and where "Indietro" goes. */
@@ -77,7 +79,7 @@ export function createApp(d: AppDeps) {
   const reduced = () => d.reduceMotion ?? less?.matches ?? false;
   const stage = createStage(app, reduced);
   const fresh = (): State => ({
-    screen: "landing", logged: false, user: null, quota: { left: 0, max: config.dailyLimit, resetAt: "" }, weekly: null, consentChecked: false, consentErr: false, consentBusy: false, consentSaveErr: false, loadError: false, askErrorUnknown: false, deleteErr: false,
+    screen: "landing", logged: false, user: null, quota: { left: 0, max: config.dailyLimit, resetAt: "" }, weekly: null, consentChecked: false, consentErr: false, consentBusy: false, consentSaveErr: false, loadError: false, askErrorUnknown: false, resumes: "", deleteErr: false,
     askText: "", askStatus: "idle", question: "", sentences: [], token: "", marks: {}, contestHint: false, thinking: false, actionError: false,
     review: null, reviewStatus: "idle", progress: null, progressStatus: "idle", week: 0, day: null, progressPrev: "ask", menu: false, dialog: null, deleting: false, toast: null, prev: "ask", focus: null, blocked: null
   });
@@ -202,10 +204,10 @@ export function createApp(d: AppDeps) {
     ask: () => {
       const failed = S.loadError, none = !failed && S.quota.left === 0, st: AskStatus = none ? "none" : S.askStatus, busy = st === "loading";
       const notices: Partial<Record<AskStatus, [string, string, string]>> = {
-        rephrase: ["info", "info", "ask.rephrase"], refused: ["warn", "alert", "ask.refused"], limit: ["info", "clock", "model.limit"],
+        rephrase: ["info", "info", "ask.rephrase"], refused: ["warn", "alert", "ask.refused"], limit: ["info", "clock", "model.limit"], budget: ["info", "clock", "budget"],
         error: ["warn", "alert", "ask.error"], none: ["info", "clock", "ask.none"] };
       const n = failed ? undefined : notices[st];
-      const body = (key: string) => key === "ask.none" ? T("ask.none.body", { max: S.quota.max }) : key === "ask.error" && S.askErrorUnknown ? T("ask.error.unknown.body") : T(key + ".body");
+      const body = (key: string) => key === "ask.none" ? T("ask.none.body", { max: S.quota.max }) : key === "ask.error" && S.askErrorUnknown ? T("ask.error.unknown.body") : key === "budget" ? budgetBody() : T(key + ".body");
       return `${header()}
 <main id="main" class="wrap view ask" tabindex="-1">
   ${steps("ask")}
@@ -221,7 +223,7 @@ export function createApp(d: AppDeps) {
       ${st === "empty" ? `<p class="err" id="q-err">${ic("alert")}${T("ask.empty")}</p>` : ""}
       <p class="hint" id="q-hint">${T("ask.hint")}</p>
     </div>
-    ${n ? `<div class="notice notice--${n[0]}" id="q-notice" role="${st === "error" ? "alert" : "status"}">${ic(n[1])}<div><strong>${T(n[2] + ".title")}</strong><p>${body(n[2])}</p>${st === "rephrase" || st === "refused" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged", { n: S.quota.left, max: S.quota.max })}</p>` : st === "limit" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged.short")}</p>` : ""}</div></div>` : ""}
+    ${n ? `<div class="notice notice--${n[0]}" id="q-notice" role="${st === "error" ? "alert" : "status"}">${ic(n[1])}<div><strong>${T(n[2] + ".title")}</strong><p>${body(n[2])}</p>${st === "rephrase" || st === "refused" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged", { n: S.quota.left, max: S.quota.max })}</p>` : st === "limit" || st === "budget" ? `<p class="nocharge">${ic("check")}${T("ask.notCharged.short")}</p>` : ""}</div></div>` : ""}
     ${st === "self_harm" ? supportNotice() : ""}
     ${failed ? `<div id="q-notice">${errorNotice("load.error", "retry-load")}</div>` : ""}
     ${busy ? `<div role="status"><p class="loading">${T("ask.loading")}</p><div class="skel" aria-hidden="true"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i></div></div>` : ""}
@@ -250,7 +252,7 @@ export function createApp(d: AppDeps) {
     </div>
   </section>
   <div class="actionbar"><div class="row-wrap">
-    ${S.actionError === "limit" ? `<div class="notice notice--info" role="status">${ic("clock")}<div><strong>${T("model.limit.title")}</strong><p>${T("model.limit.body")}</p></div></div>` : S.actionError ? errorNotice("answer.error", "retry-action") : ""}
+    ${S.actionError === "limit" ? `<div class="notice notice--info" role="status">${ic("clock")}<div><strong>${T("model.limit.title")}</strong><p>${T("model.limit.body")}</p></div></div>` : S.actionError === "budget" ? `<div class="notice notice--info" role="status">${ic("clock")}<div><strong>${T("budget.title")}</strong><p>${budgetBody()} ${T("budget.review")}</p></div></div>` : S.actionError ? errorNotice("answer.error", "retry-action") : ""}
     ${S.contestHint ? `<p class="err" role="alert">${ic("info")}${T("answer.contest.none")}</p>` : ""}
     ${allDone && !drafts.length ? `<div class="notice notice--ok" role="status">${ic("check")}<div><p>${T("defence.allClosed")}</p></div></div>` : ""}
     <div class="row">
@@ -528,6 +530,14 @@ export function createApp(d: AppDeps) {
     return loadMe(null, true);
   }
 
+  /** The AI budget of all players together ran out. Keeps the day it comes back, for the notice. */
+  function isBudget(e: unknown): boolean {
+    if (!(e instanceof ApiError && e.code === "ai_budget")) return false;
+    S.resumes = typeof e.body.resumes === "string" ? e.body.resumes : "";
+    return true;
+  }
+  const budgetBody = () => S.resumes ? T("budget.body", { day: fmt(S.resumes, { weekday: "long", day: "numeric", month: "long" }) }) : T("budget.body.unknown");
+
   async function submitAsk() {
     const v = (document.getElementById("q") as HTMLTextAreaElement | null)?.value.trim() ?? S.askText.trim();
     S.askText = v;
@@ -543,6 +553,7 @@ export function createApp(d: AppDeps) {
       const q = (e as ApiError).body?.quota as Quota | undefined;
       if (q) S.quota = q;
       if (e instanceof ApiError && e.code === "model_limit") return go({ askStatus: q ? "limit" : "error", askErrorUnknown: !q, focus: "#q-notice" });
+      if (isBudget(e)) return go({ askStatus: "budget", focus: "#q-notice" });
       if (e instanceof ApiError && e.status === 429) return go({ askStatus: "none", focus: "#main" });
       // "Non scalata" only when the server confirmed the refund by returning the quota.
       go({ askStatus: "error", askErrorUnknown: !q, focus: "#q-notice" });
@@ -584,10 +595,10 @@ export function createApp(d: AppDeps) {
   }
 
   /** Each token is single-use: after a failed defence the server hands back a fresh one for the same state. */
-  function actionFailure(e: unknown): "error" | "limit" {
+  function actionFailure(e: unknown): "error" | "limit" | "budget" {
     const token = (e as ApiError).body?.token;
     if (typeof token === "string" && token) S.token = token;
-    return e instanceof ApiError && e.code === "model_limit" ? "limit" : "error";
+    return isBudget(e) ? "budget" : e instanceof ApiError && e.code === "model_limit" ? "limit" : "error";
   }
 
   async function sendInsist(id: number) {

@@ -8,6 +8,8 @@ nonisolated struct APIError: Error, Equatable {
     var quota: Quota?
     /// Exercise tokens work once: after a failed defence this is the new one for the same round.
     var token: String?
+    /// The Italian day the AI answers again after its budget ran out, when the server knows it.
+    var resumes: String?
 
     static let network = APIError(status: 0, code: "network")
 }
@@ -41,7 +43,7 @@ final class HTTPAPI: CogillaAPI {
     }
 
     private struct Ignored: Decodable {}
-    private struct Failure: Decodable { var error: String?; var quota: Quota?; var token: String? }
+    private struct Failure: Decodable { var error: String?; var quota: Quota?; var token: String?; var resumes: String? }
 
     private func call<T: Decodable>(_ method: String, _ path: String, _ body: (any Encodable)? = nil) async throws -> T {
         do {
@@ -65,7 +67,7 @@ final class HTTPAPI: CogillaAPI {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let f = try? JSONDecoder().decode(Failure.self, from: data)
-            throw APIError(status: status, code: f?.error ?? "http_\(status)", quota: f?.quota, token: f?.token)
+            throw APIError(status: status, code: f?.error ?? "http_\(status)", quota: f?.quota, token: f?.token, resumes: f?.resumes)
         }
         do { return try JSONDecoder().decode(T.self, from: data) } catch { throw APIError(status: status, code: "bad_body") }
     }

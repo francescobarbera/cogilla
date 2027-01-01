@@ -21,7 +21,7 @@ export const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 /* Dates are "YYYY-MM-DD" days of the Italian calendar, already decided by the server: format them in UTC so they never move. */
 const date = (day: string) => new Date(`${day}T00:00:00Z`);
-const fmt = (day: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...o }).format(date(day));
+export const fmt = (day: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...o }).format(date(day));
 const longDay = (day: string) => fmt(day, { weekday: "long", day: "numeric", month: "long" });
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function weekRange(w: ProgressWeek): string {

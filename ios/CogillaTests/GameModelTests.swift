@@ -96,6 +96,20 @@ final class GameModelTests: XCTestCase {
         XCTAssertTrue(m.outOfQuestions)
     }
 
+    func testASpentAIBudgetSaysWhenItComesBack() async {
+        let (m, api) = await playing()
+        m.newQuestion()
+        m.askText = "?"
+        let left = Quota(left: 4, max: 5, resetAt: "")
+        api.generated = .failure(APIError(status: 503, code: "ai_budget", quota: left, resumes: "2027-01-04"))
+        await m.ask()
+        XCTAssertEqual(m.askStatus, .budget)
+        XCTAssertTrue(m.budgetMessage.contains("lunedì 4 gennaio"))
+        api.generated = .failure(APIError(status: 503, code: "ai_budget", quota: left))
+        await m.ask()
+        XCTAssertEqual(m.budgetMessage, t("budget.body.unknown"))
+    }
+
     func testSessionProblems() async {
         let api = FakeAPI(), m = GameModel(auth: nil, api: api)
         api.meResult = .failure(APIError(status: 403, code: "identity_unavailable"))
