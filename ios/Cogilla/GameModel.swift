@@ -10,8 +10,8 @@ final class GameModel {
     enum Block { case identity, session }
     enum Tab { case play, progress, account }
     enum Step { case ask, answer, review }
-    enum AskStatus { case idle, empty, loading, rephrase, refused, selfHarm, error, errorUnknown, limit }
-    enum Failure { case error, limit }
+    enum AskStatus { case idle, empty, loading, rephrase, refused, selfHarm, error, errorUnknown, limit, budget }
+    enum Failure { case error, limit, budget }
     enum Load { case idle, loading, error }
 
     struct Mark: Equatable {
@@ -44,6 +44,8 @@ final class GameModel {
     var step = Step.ask
     var askText = ""
     var askStatus = AskStatus.idle
+    /// For the notice shown when the AI budget of all players together ran out.
+    var resumes: String?
     var question = ""
     var sentences: [String] = []
     var marks: [Int: Mark] = [:]
@@ -193,7 +195,8 @@ final class GameModel {
             // "Not charged" is only said when the server confirmed it by sending the count.
             if let q = e?.quota { quota = q }
             if e?.code == "quota_exhausted" { return }
-            askStatus = e?.quota == nil ? .errorUnknown : e?.code == "model_limit" ? .limit : .error
+            askStatus = e?.quota == nil ? .errorUnknown : Self.kind(e) == .budget ? .budget : Self.kind(e) == .limit ? .limit : .error
+            resumes = e?.resumes
             if e?.quota == nil, let me = try? await api.me() { quota = me.quota }
         }
     }
@@ -269,7 +272,21 @@ final class GameModel {
         let e = error as? APIError
         if let fresh = e?.token, !fresh.isEmpty { token = fresh }
         retry = again
-        failure = e?.code == "model_limit" ? .limit : .error
+        resumes = e?.resumes
+        failure = Self.kind(e)
+    }
+
+    private static func kind(_ e: APIError?) -> Failure {
+        switch e?.code {
+        case "model_limit": .limit
+        case "ai_budget": .budget
+        default: .error
+        }
+    }
+
+    var budgetMessage: String {
+        guard let resumes else { return t("budget.body.unknown") }
+        return t("budget.body", ["day": ProgressLogic.format(resumes, "EEEE d MMMM")])
     }
 
     func retryAction() async { await retry?() }

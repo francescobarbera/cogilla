@@ -44,8 +44,16 @@ export interface Quota { left: number; max: number; resetAt: string }
 
 const PURPOSE = "exercise";
 /** Model failures where no usable response came back: the model unit is given back. */
-const isTransportFailure = (e: unknown) => e instanceof LlmError && (e.code === "network" || e.code.startsWith("http_") || e.code === "bad_body" || e.code === "no_content");
+const isTransportFailure = (e: unknown) => e instanceof LlmError && (e.code === "network" || e.code === "budget" || e.code.startsWith("http_") || e.code === "bad_body" || e.code === "no_content");
 const isModelLimit = (e: unknown) => e instanceof ApiError && e.code === "model_limit";
+const isBudget = (e: unknown): e is LlmError => e instanceof LlmError && e.code === "budget";
+/** Of several failed calls, the one the player can be told something useful about. */
+const mostTelling = (errors: unknown[]) => errors.find(isModelLimit) ?? errors.find(isBudget) ?? errors[0];
+/** The Italian day the AI answers again, when it is known and still to come. */
+const resumes = (e: LlmError, now: Date) => {
+  const at = new Date(e.resetsAt ?? NaN);
+  return at > now ? { resumes: romeDay(at) } : {};
+};
 /** The model answered, but with something that cannot be used: null, so that the round is written again. */
 const orNull = (e: unknown) => {
   if (!(e instanceof LlmError && (e.code.startsWith("invalid") || e.code === "not_json" || e.code === "no_content"))) throw e;
@@ -179,7 +187,7 @@ export class Service {
       const failed = [...("e" in verdict ? [verdict.e] : []), ...writings.flatMap(w => (w.status === "rejected" ? [w.reason as unknown] : []))];
       if ("e" in verdict || failed.length === writings.length) {
         if (spare && !("e" in verdict)) return spare.round;
-        throw failed.find(isModelLimit) ?? failed[0];
+        throw mostTelling(failed);
       }
       if (most("rephrase") && !spare) return { status: "rephrase" };
 
@@ -190,7 +198,7 @@ export class Service {
       const broken = checks.flatMap(c => (c.status === "rejected" ? [c.reason as unknown] : []));
       if (attempt >= ROUND_ATTEMPTS || left() < RETRY_MIN_MS || (checks.length && broken.length === checks.length)) {
         if (spare) return spare.round;
-        throw broken.find(isModelLimit) ?? broken[0] ?? new LlmError("invalid_round");
+        throw mostTelling(broken) ?? new LlmError("invalid_round");
       }
     }
   }
@@ -214,6 +222,7 @@ export class Service {
       if (isModelLimit(e)) throw await this.refunded(u, day, at, used, 429, "model_limit");
       const fromModel = e instanceof LlmError;
       logEvent(fromModel ? (e.code.startsWith("invalid") ? "llm_invalid_output" : "llm_failed") : "generate_failed", fromModel ? e.code : (e as { name?: string }).name);
+      if (isBudget(e)) throw await this.refunded(u, day, at, used, 503, "ai_budget", resumes(e, at));
       throw await this.refunded(u, day, at, used, fromModel ? 502 : 500);
     }
     if (result.status !== "ok") {
@@ -237,9 +246,9 @@ export class Service {
    * Refunds a reserved domanda and returns the error to throw.
    * The quota is included only when the refund succeeded, so the UI never claims "non scalata" when that is not true.
    */
-  private async refunded(u: User, day: string, at: Date, used: number, status: number, code = "generation_failed"): Promise<ApiError> {
+  private async refunded(u: User, day: string, at: Date, used: number, status: number, code = "generation_failed", more: Record<string, unknown> = {}): Promise<ApiError> {
     if (!(await this.refundDomanda(u, day))) return new ApiError(500, "generation_failed_unrefunded");
-    return new ApiError(status, code, { quota: this.quotaFrom(used - 1, at) });
+    return new ApiError(status, code, { quota: this.quotaFrom(used - 1, at), ...more });
   }
 
   private sealWith(key: Buffer, u: User, ex: Exercise): string {
@@ -285,6 +294,7 @@ export class Service {
     const token = await this.reseal(u, ex);
     if (isModelLimit(e)) return new ApiError(429, "model_limit", { token });
     logEvent("llm_failed", e instanceof LlmError ? e.code : "unknown");
+    if (isBudget(e)) return new ApiError(503, "ai_budget", { token, ...resumes(e, this.now()) });
     return new ApiError(502, "defence_failed", { token });
   }
 
@@ -306,7 +316,7 @@ export class Service {
     await this.consume(ex);
     const settled = await Promise.allSettled(items.map(it => this.defendOne(u, ex, it)));
     const errors = settled.flatMap(r => (r.status === "rejected" ? [r.reason as unknown] : []));
-    if (errors.length) throw await this.defenceFailure(u, ex, errors.find(isModelLimit) ?? errors[0]);
+    if (errors.length) throw await this.defenceFailure(u, ex, mostTelling(errors));
     const replies = settled.map(r => (r as PromiseFulfilledResult<DefenceReply>).value);
     for (const r of replies) ex.contested[String(r.sentence)] = { attempts: 1, conceded: r.concede };
     return { replies: replies.map(r => ({ ...r, attempt: 1, closed: r.concede })), token: await this.reseal(u, ex) };

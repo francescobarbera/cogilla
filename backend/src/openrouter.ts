@@ -9,7 +9,8 @@ export interface Llm {
 }
 
 export class LlmError extends Error {
-  constructor(readonly code: string) { super(code); }
+  /** `resetsAt`: only for "budget", when OpenRouter says when it answers again. */
+  constructor(readonly code: string, readonly resetsAt?: string) { super(code); }
 }
 
 export interface OpenRouterOptions {
@@ -67,7 +68,7 @@ export class OpenRouterClient implements Llm {
     } catch {
       throw new LlmError("network");
     }
-    if (!res.ok) throw new LlmError(`http_${res.status}`);
+    if (!res.ok) throw await refusal(res);
     let body: { choices?: { message?: { content?: string } }[]; usage?: Usage };
     try { body = await res.json() as typeof body; } catch { throw new LlmError("bad_body"); }
     Object.assign(usage, body.usage);
@@ -75,6 +76,16 @@ export class OpenRouterClient implements Llm {
     if (typeof content !== "string") throw new LlmError("no_content");
     return parseJsonObject(content);
   }
+}
+
+/** Tells money that has run out (a daily or weekly limit, or the credit) from any other refusal: it needs days or a person, not a new try. */
+async function refusal(res: Response): Promise<LlmError> {
+  const body = await res.json().catch(() => null) as { error?: { metadata?: { limit_source?: unknown; resets_at?: unknown } } } | null;
+  const { limit_source: source, resets_at: resets } = body?.error?.metadata ?? {};
+  // A 403 is also used for moderation, and this 402 only means too many calls at the same moment.
+  const spent = res.status === 402 ? source !== "openrouter_in_flight_budget"
+    : res.status === 403 && ["openrouter_workspace_budget", "openrouter_key_limit", "openrouter_guardrail_budget"].includes(source as string);
+  return spent ? new LlmError("budget", typeof resets === "string" ? resets : undefined) : new LlmError(`http_${res.status}`);
 }
 
 /** Accepts a bare JSON object, optionally wrapped in a ```json fence. */

@@ -414,6 +414,21 @@ describe("security: one-time tokens (jti) and the model-call cap", () => {
     expect((await service.review(USER, { token: err.body.token })).tip).toBe("Diffida delle cifre che ti stupiscono."); // sealed tip, no call
     expect(llm.calls.length).toBe(calls);
   });
+  it("a spent AI budget has its own code, costs nothing and says the day it comes back", async () => {
+    const { service, store, llm, token } = await exercise();
+    const before = await store.used(USER.owner, day, "MODEL");
+    llm.fail = new LlmError("budget", "2026-11-16T00:00:00.000Z");
+    const asked = await service.generate(USER, { question: QUESTION }).catch(e => e);
+    expect(asked).toMatchObject({ status: 503, code: "ai_budget", body: { quota: { left: 4 }, resumes: "2026-11-16" } });
+    const contested = await service.contest(USER, { token, objections: [{ sentence: 1, text: "x" }] }).catch(e => e);
+    expect(contested).toMatchObject({ status: 503, code: "ai_budget", body: { resumes: "2026-11-16" } });
+    expect(typeof contested.body.token).toBe("string");
+    expect(await store.used(USER.owner, day, "MODEL")).toBe(before);
+    for (const unknown of [undefined, "soon", "2020-01-01T00:00:00Z"]) {
+      llm.fail = new LlmError("budget", unknown);
+      expect((await service.generate(USER, { question: QUESTION }).catch(e => e)).body).not.toHaveProperty("resumes");
+    }
+  });
   it("transport failures give the model unit back; invalid output still counts", async () => {
     const { service, store, llm } = await ready();
     llm.fail = new LlmError("network");

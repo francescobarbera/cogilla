@@ -480,6 +480,28 @@ describe("security review fixes (single-use tokens, model cap)", () => {
     $("[data-act=review]")!.click(); await flush();
     expect(api.review).toHaveBeenCalledWith("t1-fresh");
   });
+  it("says when the AI budget ran out, that nothing was charged, and when it starts again if the server knows", async () => {
+    const { app, api } = setup({ left: 3 });
+    await app.start();
+    api.generate.mockRejectedValueOnce(new ApiError(503, "ai_budget", { quota: quota(3), resumes: "2027-01-04" }));
+    type("#q", "x"); submit("ask"); await flush();
+    expect(text()).toContain("Cogilla è in pausa");
+    expect(text()).toContain("Si riparte lunedì 4 gennaio.");
+    expect($("#q-notice .nocharge")!.textContent!.trim()).toBe(it_["ask.notCharged.short"]);
+    expect(text()).not.toContain("Qualcosa è andato storto");
+    api.generate.mockRejectedValueOnce(new ApiError(503, "ai_budget", { quota: quota(3) }));
+    submit("ask"); await flush();
+    expect(text()).toContain("Riprova nei prossimi giorni.");
+  });
+  it("when the AI budget runs out during a round, the player can still go to the review", async () => {
+    const { api } = await toAnswer();
+    api.contest.mockRejectedValueOnce(new ApiError(503, "ai_budget", { token: "t1-fresh", resumes: "2027-01-04" }));
+    $("[data-s='1']")!.click(); type("#t-1", "Troppo");
+    $("[data-act=contest]")!.click(); await flush();
+    expect(text()).toContain("Si riparte lunedì 4 gennaio. Intanto puoi vedere com’è andata.");
+    $("[data-act=review]")!.click(); await flush();
+    expect(api.review).toHaveBeenCalledWith("t1-fresh");
+  });
   it("delete copy says the day counter stays, without name or email", async () => {
     const { app } = setup(); await app.start();
     $("[data-act=menu]")!.click(); $("[data-act=ask-delete]")!.click();
@@ -566,7 +588,7 @@ describe("copy review 12/11/2026: singular keys, insist empty error, short no-ch
       "review.halfNote": "Frase scelta bene ma motivo sbagliato: vale mezzo."
     });
     // 162 approved keys, plus the progress page, the pagella, the privacy notice, the helplines, the creators and the explanation
-    expect(Object.keys(it_)).toHaveLength(296);
+    expect(Object.keys(it_)).toHaveLength(300);
   });
   it("header aria uses the singular at 1 domanda left and the plural otherwise", async () => {
     await setup({ left: 1 }).app.start();

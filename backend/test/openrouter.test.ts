@@ -33,6 +33,15 @@ describe("OpenRouter client (mocked fetch)", () => {
     await expect(mk(async () => ok("nope")).json([])).rejects.toMatchObject({ code: "not_json" });
     await expect(mk(async () => new Response("{}", { status: 200 })).json([])).rejects.toMatchObject({ code: "no_content" });
   });
+  it("tells spent money from other refusals", async () => {
+    const refuse = (status: number, error?: unknown) => new OpenRouterClient({ model: "m", apiKey: async () => "k", fetchFn: (async () => new Response(JSON.stringify({ error }), { status })) as unknown as typeof fetch }).json([]);
+    const from = (limit_source: string, more = {}) => ({ code: 403, message: "$5.04 of $5.00 used", metadata: { limit_source, ...more } });
+    await expect(refuse(403, from("openrouter_workspace_budget", { resets_at: "2027-01-04T00:00:00.000Z" }))).rejects.toMatchObject({ code: "budget", resetsAt: "2027-01-04T00:00:00.000Z" });
+    await expect(refuse(403, from("openrouter_key_limit", { resets_at: null }))).rejects.toMatchObject({ code: "budget", resetsAt: undefined });
+    await expect(refuse(402)).rejects.toMatchObject({ code: "budget" });
+    await expect(refuse(402, from("openrouter_in_flight_budget"))).rejects.toMatchObject({ code: "http_402" });
+    await expect(refuse(403, { code: 403, message: "moderation" })).rejects.toMatchObject({ code: "http_403" });
+  });
   it("requires a model id", () => {
     expect(() => new OpenRouterClient({ model: "", apiKey: async () => "k" })).toThrow();
   });
