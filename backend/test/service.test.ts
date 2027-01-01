@@ -83,6 +83,16 @@ describe("round check", () => {
     expect(log.mock.calls).toContainEqual([{ event: "round_rejected", attempt: 1, falseErrors: 1, triviaErrors: 0, hiddenErrors: 0 }]);
     expect(JSON.stringify(log.mock.calls)).not.toContain("Sole");
   });
+  it("marks only the first round a player starts in a day, whatever was refused before it", async () => {
+    const { service, llm } = await ready();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    llm.check = { verdict: "refused" };
+    expect(await service.generate(USER, { question: QUESTION })).toMatchObject({ status: "refused" });
+    llm.check = { verdict: "ok" };
+    await service.generate(USER, { question: QUESTION });
+    await service.generate(USER, { question: QUESTION });
+    expect(log.mock.calls.flat().filter(l => l.event === "round_started")).toEqual([{ event: "round_started", firstToday: 1 }, { event: "round_started", firstToday: 0 }]);
+  });
   it("gives up after three rejected rounds and refunds the domanda", async () => {
     const { service, store, llm } = await ready();
     llm.generate = SUN;

@@ -3,11 +3,14 @@
 
 locals {
   metrics = {
-    RoundsStarted  = { pattern = "{ $.message.event = \"round_started\" }", value = "1" }
-    RoundsFinished = { pattern = "{ $.message.event = \"round_finished\" }", value = "1" }
-    AiDuration     = { pattern = "{ $.message.event = \"ai_call\" }", value = "$.message.ms" }
-    AiTokensIn     = { pattern = "{ $.message.event = \"ai_call\" && $.message.tokensIn >= 0 }", value = "$.message.tokensIn" }
-    AiTokensOut    = { pattern = "{ $.message.event = \"ai_call\" && $.message.tokensOut >= 0 }", value = "$.message.tokensOut" }
+    RoundsStarted = { pattern = "{ $.message.event = \"round_started\" }", value = "1" }
+    # Once per player and day (the Italian one): the server knows when a round is the first.
+    DailyPlayers    = { pattern = "{ $.message.event = \"round_started\" && $.message.firstToday = 1 }", value = "1" }
+    RegisteredUsers = { pattern = "{ $.message.event = \"registered_users\" && $.message.count >= 0 }", value = "$.message.count" }
+    RoundsFinished  = { pattern = "{ $.message.event = \"round_finished\" }", value = "1" }
+    AiDuration      = { pattern = "{ $.message.event = \"ai_call\" }", value = "$.message.ms" }
+    AiTokensIn      = { pattern = "{ $.message.event = \"ai_call\" && $.message.tokensIn >= 0 }", value = "$.message.tokensIn" }
+    AiTokensOut     = { pattern = "{ $.message.event = \"ai_call\" && $.message.tokensOut >= 0 }", value = "$.message.tokensOut" }
     # A player reaching the daily cap (model_limit) is not a failure of the AI.
     AiFailures = { pattern = "{ ($.message.event = \"llm_failed\" || $.message.event = \"llm_invalid_output\") && $.message.code != \"model_limit\" }", value = "1" }
   }
@@ -24,6 +27,26 @@ resource "aws_cloudwatch_log_metric_filter" "cogilla" {
     namespace = "Cogilla"
     value     = each.value.value
   }
+}
+
+# Every hour the server logs how many accounts exist, also when nobody plays.
+resource "aws_cloudwatch_event_rule" "count_users" {
+  name                = "cogilla-count-users"
+  schedule_expression = "rate(1 hour)"
+}
+
+resource "aws_cloudwatch_event_target" "count_users" {
+  rule  = aws_cloudwatch_event_rule.count_users.name
+  arn   = aws_lambda_function.api.arn
+  input = jsonencode({ task = "count_users" }) # read in backend/src/handler.ts
+}
+
+resource "aws_lambda_permission" "count_users" {
+  statement_id  = "count-users"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.api.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.count_users.arn
 }
 
 resource "aws_sns_topic" "alarms" {
@@ -75,17 +98,28 @@ locals {
   count_axis = { min = 0, showUnits = false }
   time_axis  = { min = 0, showUnits = false, label = "ms" }
 
-  # One row per heading: three graphs, each with its lines as [namespace, metric, dimensions..., options].
+  # One row per heading: two or three graphs, each with its lines as [namespace, metric, dimensions..., options].
   api_metric    = { for m in ["Count", "5xx", "4xx", "Latency"] : m => ["AWS/ApiGateway", m, "ApiId", aws_apigatewayv2_api.api.id] }
   lambda_metric = { for m in ["Errors", "Throttles"] : m => ["AWS/Lambda", m, "FunctionName", aws_lambda_function.api.function_name] }
   dashboard = [
     {
       title = "Players"
       graphs = [
+        { title = "Registered users", axis = local.count_axis, lines = [
+          ["Cogilla", "RegisteredUsers", { label = "Accounts", period = local.hour, stat = "Maximum" }],
+        ] },
+        { title = "People who played per day", axis = local.count_axis, lines = [
+          ["Cogilla", "DailyPlayers", { label = "Players", period = local.day, stat = "Sum" }],
+        ] },
         { title = "Rounds per day", axis = local.count_axis, lines = [
           ["Cogilla", "RoundsStarted", { label = "Started", period = local.day, stat = "Sum" }],
           ["Cogilla", "RoundsFinished", { label = "Finished", period = local.day, stat = "Sum" }],
         ] },
+      ]
+    },
+    {
+      title = "Activity"
+      graphs = [
         { title = "Rounds per hour", axis = local.count_axis, lines = [
           ["Cogilla", "RoundsStarted", { label = "Started", period = local.hour, stat = "Sum" }],
           ["Cogilla", "RoundsFinished", { label = "Finished", period = local.hour, stat = "Sum" }],
@@ -141,7 +175,7 @@ resource "aws_cloudwatch_dashboard" "cogilla" {
       flatten([for r, row in local.dashboard : concat(
         [{ type = "text", x = 0, y = r * 7, width = 24, height = 1, properties = { markdown = "## ${row.title}", background = "transparent" } }],
         [for g, graph in row.graphs : {
-          type = "metric", x = g * 8, y = r * 7 + 1, width = 8, height = 6
+          type = "metric", x = g * 24 / length(row.graphs), y = r * 7 + 1, width = 24 / length(row.graphs), height = 6
           properties = {
             view    = "timeSeries"
             title   = graph.title

@@ -238,7 +238,8 @@ export class Service {
       logEvent("generate_failed", (e as { name?: string }).name);
       throw await this.refunded(u, day, at, used, 500);
     }
-    logUsage("round_started");
+    // Refused questions are given back, so only the first round a player really starts in a day finds the count at 1.
+    logUsage("round_started", { firstToday: used === 1 ? 1 : 0 });
     return { status: "ok" as const, sentences: ex.sentences, token, quota: this.quotaFrom(used, at) };
   }
 

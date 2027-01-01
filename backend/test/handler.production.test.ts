@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { mockClient } from "aws-sdk-client-mock";
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { AdminGetUserCommand, CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
+import { AdminGetUserCommand, CognitoIdentityProviderClient, DescribeUserPoolCommand } from "@aws-sdk/client-cognito-identity-provider";
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { GALILEO } from "./helpers.js";
 
@@ -24,7 +24,7 @@ const ev = (routeKey: string, body?: unknown) => ({
   requestContext: { authorizer: { jwt: { claims: { sub: "u1", "cognito:username": "Google_1", token_use: "id", aud: "client-1" }, scopes: [] } } }
 }) as unknown as APIGatewayProxyEventV2WithJWTAuthorizer;
 
-let handler: (e: APIGatewayProxyEventV2WithJWTAuthorizer) => Promise<unknown>;
+let handler: (e: APIGatewayProxyEventV2WithJWTAuthorizer | { task: "count_users" }) => Promise<unknown>;
 const call = async (e: APIGatewayProxyEventV2WithJWTAuthorizer) => {
   const r = (await handler(e)) as APIGatewayProxyStructuredResultV2;
   return { status: r.statusCode, body: JSON.parse(r.body as string) };
@@ -80,5 +80,22 @@ describe("generate when the token key cannot be loaded (5xx after increment, not
     expect(tokenKeyCalls).toBe(4);
     await call(ev("POST /exercise", { question: "Chi era Galileo?" }));
     expect(tokenKeyCalls).toBe(4); // a successful key is cached
+  });
+});
+
+describe("hourly count of the registered users", () => {
+  it("logs only the total", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    cognito.on(DescribeUserPoolCommand, { UserPoolId: "pool" }).resolves({ UserPool: { Name: "SEGRETO", EstimatedNumberOfUsers: 7 } });
+    await handler({ task: "count_users" });
+    expect(log.mock.calls).toEqual([[{ event: "registered_users", count: 7 }]]);
+    log.mockRestore();
+  });
+  it("logs a failure by name, without crashing", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    cognito.on(DescribeUserPoolCommand).rejects(Object.assign(new Error("SEGRETO"), { name: "AccessDeniedException" }));
+    await handler({ task: "count_users" });
+    expect(error.mock.calls).toEqual([[{ event: "count_failed", code: "AccessDeniedException" }]]);
+    error.mockRestore();
   });
 });
